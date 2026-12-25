@@ -1,17 +1,26 @@
 {
   "expo": {
-    "name": "beatmind-studio",
+    "name": "BeatMind Studio",
     "slug": "beatmind-studio",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.beatmind.studio",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "BeatMind Studio needs microphone access so you can sing vocals into your tracks."
+      }
     },
     "android": {
+      "package": "com.beatmind.studio",
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ],
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#090B11",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
