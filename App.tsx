@@ -56,47 +56,9 @@ const TABS: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap }[]
   { id: 'library', label: 'Library', icon: 'albums' },
 ];
 
-const INITIAL_ALBUMS: Album[] = [
-  { id: 'alb-1', title: 'Lagos Nights EP', coverColor: '#9D4EDD', coverAccent: '#D2F865', createdAt: Date.now() },
-  { id: 'alb-2', title: 'Yaoundé Bounce', coverColor: '#F59E0B', coverAccent: '#FF4D6D', createdAt: Date.now() },
-];
+const INITIAL_ALBUMS: Album[] = [];
 
-const INITIAL_SONGS: SavedSong[] = [
-  {
-    id: 'song-1',
-    title: 'Sad Afrobeats Love Song',
-    artist: 'You',
-    albumId: 'alb-1',
-    genre: 'afrobeats',
-    bpm: 102,
-    key: 'C',
-    scale: 'minor',
-    coverColor: '#9D4EDD',
-    coverAccent: '#D2F865',
-    durationSec: 135,
-    vocalUri: null,
-    lyrics: 'Late night vibes, singing from the heart...\nKickwise builds the rhythm around my soul.',
-    favorite: true,
-    createdAt: Date.now(),
-  },
-  {
-    id: 'song-2',
-    title: 'Douala Makossa Groove',
-    artist: 'You',
-    albumId: 'alb-2',
-    genre: 'makossa',
-    bpm: 122,
-    key: 'G',
-    scale: 'major',
-    coverColor: '#F59E0B',
-    coverAccent: '#FFFFFF',
-    durationSec: 148,
-    vocalUri: null,
-    lyrics: 'Feel the bassline rolling through the city tonight...',
-    favorite: false,
-    createdAt: Date.now(),
-  },
-];
+const INITIAL_SONGS: SavedSong[] = [];
 
 function MainApp() {
   const [activeTab, setActiveTab] = useState<TabId>('studio');
