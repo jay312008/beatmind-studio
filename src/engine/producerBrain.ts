@@ -306,29 +306,44 @@ If the user is just chatting or asking for lyrics/advice, set "updateBeat": fals
       }),
     });
 
+    const data = await res.json().catch(() => null);
     if (!res.ok) {
-      return processProducerMessage(userText, project, mode, currentStage);
+      const errDetail = data?.error?.message || data?.error || data?.detail || `HTTP ${res.status}`;
+      return {
+        updatedProject: project,
+        reply: `AI Error (${res.status}): ${typeof errDetail === 'string' ? errDetail : JSON.stringify(errDetail)}`,
+        actionBadges: ['Error'],
+        approvalStage: currentStage ?? undefined,
+        autoPlay: false,
+      };
     }
 
-    const data = await res.json();
-    const raw = data?.choices?.[0]?.message?.content || '';
+    const msgObj = data?.choices?.[0]?.message;
+    const raw = (msgObj?.content || '').trim();
+    if (!raw) {
+      return {
+        updatedProject: project,
+        reply: `AI Error: Model returned empty content (finish_reason: ${data?.choices?.[0]?.finish_reason || 'unknown'}). Try switching model or retrying.`,
+        actionBadges: ['Empty Response'],
+        approvalStage: currentStage ?? undefined,
+        autoPlay: false,
+      };
+    }
+
     const jsonMatch = raw.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
-      if (raw.trim()) {
-        return {
-          updatedProject: project,
-          reply: raw.trim(),
-          actionBadges: ['Live AI'],
-          approvalStage: currentStage ?? undefined,
-          autoPlay: false,
-        };
-      }
-      return processProducerMessage(userText, project, mode, currentStage);
+      return {
+        updatedProject: project,
+        reply: raw,
+        actionBadges: ['Live AI'],
+        approvalStage: currentStage ?? undefined,
+        autoPlay: false,
+      };
     }
 
     const parsed = JSON.parse(jsonMatch[0]);
     const next = cloneProject(project);
-    const shouldUpdate = parsed.updateBeat !== false;
+    const shouldUpdate = parsed.updateBeat === true;
 
     if (shouldUpdate) {
       if (parsed.genre && parsed.genre in GENRE_BRAINS) next.genre = parsed.genre;
@@ -348,12 +363,18 @@ If the user is just chatting or asking for lyrics/advice, set "updateBeat": fals
 
     return {
       updatedProject: next,
-      reply: parsed.reply || 'Got you! Let me know how you want to shape the track.',
+      reply: parsed.reply || raw,
       actionBadges: Array.isArray(parsed.badges) && shouldUpdate ? ['Live AI', ...parsed.badges] : ['Live AI'],
       approvalStage: shouldUpdate ? (currentStage ?? 'arranged') : (currentStage ?? undefined),
       autoPlay: shouldUpdate,
     };
-  } catch {
-    return processProducerMessage(userText, project, mode, currentStage);
+  } catch (err: any) {
+    return {
+      updatedProject: project,
+      reply: `Network / AI Error: ${err?.message || String(err)}`,
+      actionBadges: ['Error'],
+      approvalStage: currentStage ?? undefined,
+      autoPlay: false,
+    };
   }
 }

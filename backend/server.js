@@ -62,7 +62,8 @@ const server = http.createServer(async (req, res) => {
           body: JSON.stringify({
             model,
             temperature: 0.65,
-            max_tokens: 450,
+            max_tokens: 1500,
+            chat_template_kwargs: { enable_thinking: false },
             messages,
           }),
         });
