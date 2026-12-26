@@ -245,15 +245,30 @@ export function processProducerMessage(
   };
 }
 
+export interface AIModelOption {
+  id: string;
+  label: string;
+  tag: string;
+}
+
+export const AI_MODELS: AIModelOption[] = [
+  { id: 'nvidia/nemotron-3.5-lightning-30b-a3b', label: 'Nemotron 3.5 Lightning', tag: 'Fastest • 800ms' },
+  { id: 'z-ai/glm-5.3-flash', label: 'GLM 5.3 Flash', tag: 'Z-AI • Creative' },
+  { id: 'qwen/qwen4-35b-a3b', label: 'Qwen 4 35B', tag: 'Alibaba • Deep' },
+  { id: 'thinkingmachines/inkling-2-mini', label: 'Inkling 2 Mini', tag: 'Fast • Compact' },
+  { id: 'offline', label: 'Kickwise Offline Brain', tag: '0ms • No Internet' },
+];
+
 export async function callLiveProducerLLM(
   userText: string,
   project: BeatProject,
   mode: ProducerMode,
   currentStage: StepStage | null,
-  apiKey: string
+  apiKey: string,
+  selectedModel: string = AI_MODELS[0].id
 ): Promise<ProducerResult> {
-  const trimmedKey = apiKey.trim();
-  if (!trimmedKey) {
+  const effectiveKey = (apiKey || process.env.EXPO_PUBLIC_NVIDIA_API_KEY || '').trim();
+  if (!effectiveKey || selectedModel === 'offline') {
     return processProducerMessage(userText, project, mode, currentStage);
   }
 
@@ -275,10 +290,10 @@ Never modify locked tracks. Keep reply under 2 sentences.`;
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${trimmedKey}`,
+        Authorization: `Bearer ${effectiveKey}`,
       },
       body: JSON.stringify({
-        model: 'meta/llama-3.1-70b-instruct',
+        model: selectedModel,
         temperature: 0.4,
         max_tokens: 300,
         messages: [

@@ -1,34 +1,37 @@
 {
   "expo": {
-    "name": "BeatMind Studio",
+    "name": "Kickwise",
     "slug": "beatmind-studio",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/kickwise-logo.jpg",
     "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/kickwise-logo.jpg",
+      "resizeMode": "contain",
+      "backgroundColor": "#090A0F"
+    },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.beatmind.studio",
+      "bundleIdentifier": "com.kickwise.studio",
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "BeatMind Studio needs microphone access so you can sing vocals into your tracks."
+        "NSMicrophoneUsageDescription": "Kickwise needs microphone access so you can sing vocals into your tracks."
       }
     },
     "android": {
-      "package": "com.beatmind.studio",
+      "package": "com.kickwise.studio",
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#090B11",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#090A0F",
+        "foregroundImage": "./assets/kickwise-logo.jpg"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/kickwise-logo.jpg"
     },
     "experiments": {
       "baseUrl": "/beatmind-studio"

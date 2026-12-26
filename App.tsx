@@ -35,6 +35,7 @@ import {
 import { BeatEngineHandle, HiddenBeatEngine } from './src/components/HiddenBeatEngine';
 import {
   advanceStepByStep,
+  AI_MODELS,
   callLiveProducerLLM,
   GENRE_BRAINS,
   processProducerMessage,
@@ -109,6 +110,7 @@ function MainApp() {
   const [activeStep, setActiveStep] = useState(0);
   const [activeBar, setActiveBar] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [selectedModel, setSelectedModel] = useState<string>(AI_MODELS[0].id);
   const [apiKey, setApiKey] = useState<string>(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       return window.localStorage.getItem('kickwise_nvapi_key') || '';
@@ -272,7 +274,7 @@ function MainApp() {
       scale: brain.scale,
       coverColor: brain.color,
     };
-    const res = await callLiveProducerLLM(prompt, base, 'quick', null, apiKey);
+    const res = await callLiveProducerLLM(prompt, base, 'quick', null, apiKey, selectedModel);
     setProject(res.updatedProject);
     pushProducerMessage(res.reply, res.actionBadges, res.approvalStage);
     setActiveTab('studio');
@@ -284,7 +286,7 @@ function MainApp() {
       ...prev,
       { id: `${Date.now()}-u`, role: 'user', text, timestamp: Date.now() },
     ]);
-    const result = await callLiveProducerLLM(text, project, mode, currentStage, apiKey);
+    const result = await callLiveProducerLLM(text, project, mode, currentStage, apiKey, selectedModel);
     setProject(result.updatedProject);
     if (result.approvalStage) setCurrentStage(result.approvalStage);
     pushProducerMessage(result.reply, result.actionBadges, result.approvalStage);
@@ -397,36 +399,48 @@ function MainApp() {
         </View>
       </View>
 
-      {/* Secure On-Device AI API Key Modal */}
+      {/* AI Model Selector Modal (5 Verified Working Models) */}
       <Modal visible={settingsOpen} transparent animationType="fade">
         <View style={styles.keyBackdrop}>
           <View style={styles.keyCard}>
-            <Text style={styles.keyTitle}>Kickwise AI Key (NVIDIA NIM)</Text>
+            <Text style={styles.keyTitle}>Choose AI Producer Model</Text>
             <Text style={styles.keySub}>
-              Stored locally on your device only—never committed to GitHub.
+              Connected automatically via NVIDIA NIM — all 5 models live-verified.
             </Text>
-            <TextInput
-              value={apiKey}
-              onChangeText={setApiKey}
-              placeholder="Paste nvapi-... key here"
-              placeholderTextColor="#64748B"
-              secureTextEntry
-              style={styles.keyInput}
-            />
-            <View style={styles.keyBtns}>
-              <TouchableOpacity
-                onPress={() => setSettingsOpen(false)}
-                style={styles.keyCancel}
-              >
-                <Text style={styles.keyCancelText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => saveApiKey(apiKey)}
-                style={styles.keySave}
-              >
-                <Text style={styles.keySaveText}>Save Key</Text>
-              </TouchableOpacity>
+            <View style={{ gap: 8, marginBottom: 14 }}>
+              {AI_MODELS.map((m) => {
+                const active = selectedModel === m.id;
+                return (
+                  <TouchableOpacity
+                    key={m.id}
+                    onPress={() => {
+                      setSelectedModel(m.id);
+                      setSettingsOpen(false);
+                    }}
+                    style={[
+                      styles.modelRow,
+                      active && styles.modelRowActive,
+                    ]}
+                  >
+                    <View>
+                      <Text style={[styles.modelLabel, active && { color: '#090A0F' }]}>
+                        {m.label}
+                      </Text>
+                      <Text style={[styles.modelTag, active && { color: '#1E293B' }]}>
+                        {m.tag}
+                      </Text>
+                    </View>
+                    {active && <Ionicons name="checkmark-circle" size={20} color="#090A0F" />}
+                  </TouchableOpacity>
+                );
+              })}
             </View>
+            <TouchableOpacity
+              onPress={() => setSettingsOpen(false)}
+              style={styles.keyCancel}
+            >
+              <Text style={styles.keyCancelText}>Close</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -650,4 +664,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   keySaveText: { color: '#090A0F', fontWeight: '900' },
+  modelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#090A0F',
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#222638',
+  },
+  modelRowActive: {
+    backgroundColor: '#D2F865',
+    borderColor: '#D2F865',
+  },
+  modelLabel: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  modelTag: { color: '#94A3B8', fontSize: 11, marginTop: 2 },
 });

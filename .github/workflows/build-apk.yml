@@ -35,6 +35,8 @@ jobs:
 
       - name: Build Standalone Release APK
         working-directory: android
+        env:
+          EXPO_PUBLIC_NVIDIA_API_KEY: ${{ secrets.EXPO_PUBLIC_NVIDIA_API_KEY }}
         run: ./gradlew assembleRelease
 
       - name: Upload APK Artifact

@@ -34,6 +34,8 @@ jobs:
         run: npm ci
 
       - name: Export Expo Web
+        env:
+          EXPO_PUBLIC_NVIDIA_API_KEY: ${{ secrets.EXPO_PUBLIC_NVIDIA_API_KEY }}
         run: |
           npx expo export --platform web
           touch dist/.nojekyll
