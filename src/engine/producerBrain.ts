@@ -259,16 +259,17 @@ export const AI_MODELS: AIModelOption[] = [
   { id: 'offline', label: 'Kickwise Offline Brain', tag: '0ms • No Internet' },
 ];
 
+const BACKEND_PROXY_URL = 'https://kickwise-ai-proxy-16505566015.europe-west1.run.app/api/produce';
+
 export async function callLiveProducerLLM(
   userText: string,
   project: BeatProject,
   mode: ProducerMode,
   currentStage: StepStage | null,
-  apiKey: string,
+  _apiKey: string,
   selectedModel: string = AI_MODELS[0].id
 ): Promise<ProducerResult> {
-  const effectiveKey = (apiKey || process.env.EXPO_PUBLIC_NVIDIA_API_KEY || '').trim();
-  if (!effectiveKey || selectedModel === 'offline') {
+  if (selectedModel === 'offline') {
     return processProducerMessage(userText, project, mode, currentStage);
   }
 
@@ -288,16 +289,13 @@ Always respond in valid JSON with this exact shape:
 }
 If the user is just chatting or asking for lyrics/advice, set "updateBeat": false and give a great conversational reply. Never modify locked tracks.`;
 
-    const res = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+    const res = await fetch(BACKEND_PROXY_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${effectiveKey}`,
       },
       body: JSON.stringify({
         model: selectedModel,
-        temperature: 0.65,
-        max_tokens: 450,
         messages: [
           { role: 'system', content: systemPrompt },
           {
