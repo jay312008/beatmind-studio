@@ -267,27 +267,33 @@ export async function callLiveProducerLLM(
   mode: ProducerMode,
   currentStage: StepStage | null,
   _apiKey: string,
-  selectedModel: string = AI_MODELS[0].id
+  selectedModel: string = AI_MODELS[0].id,
+  history: { role: 'user' | 'assistant'; content: string }[] = []
 ): Promise<ProducerResult> {
   if (selectedModel === 'offline') {
     return processProducerMessage(userText, project, mode, currentStage);
   }
 
   try {
-    const systemPrompt = `You are Kickwise, a friendly, talented music producer chatting with an artist.
-You can have normal, natural conversations (brainstorming song ideas, writing lyrics, discussing vibes, giving vocal/arrangement advice) AND edit the beat whenever the artist asks.
+    const systemPrompt = `You are Kickwise, an expert AI music producer inside a live beat studio app.
+You remember the conversation history and act immediately when asked to make, build, change, or play a beat.
 Always respond in valid JSON with this exact shape:
 {
-  "reply": "Your natural, helpful, conversational reply as a real producer",
+  "reply": "Your natural, concise producer reply (do NOT repeat the song title every turn)",
   "updateBeat": true or false,
   "genre": "afrobeats|amapiano|makossa|bikutsi|rnb|trap|drill|boombap|gospel|lofi|dancehall|house",
   "bpm": 102,
   "key": "C|C#|D|D#|E|F|F#|G|G#|A|A#|B",
   "scale": "minor|major",
   "enableTracks": ["chords", "drums", "bass", "melody"],
-  "badges": ["Afrobeats", "102 BPM"]
+  "badges": ["Afrobeats", "102 BPM", "Playing"]
 }
-If the user is just chatting or asking for lyrics/advice, set "updateBeat": false and give a great conversational reply. Never modify locked tracks.`;
+RULES:
+- When the artist says "Make an Afrobeats beat", "Switch to Amapiano", "Yes", "Play it", or asks for ANY beat/instrument/tempo change: set "updateBeat": true IMMEDIATELY and confirm it is now playing—do NOT stall by asking what vibe they want first.
+- Only set "updateBeat": false when the artist is purely greeting you ("Hi") or asking for lyrics/advice.
+- Never modify locked tracks.`;
+
+    const recentHistory = history.slice(-8);
 
     const res = await fetch(BACKEND_PROXY_URL, {
       method: 'POST',
@@ -298,9 +304,10 @@ If the user is just chatting or asking for lyrics/advice, set "updateBeat": fals
         model: selectedModel,
         messages: [
           { role: 'system', content: systemPrompt },
+          ...recentHistory,
           {
             role: 'user',
-            content: `Current session: title="${project.title}", genre=${project.genre}, bpm=${project.bpm}, key=${project.key} ${project.scale}. Artist says: "${userText}"`,
+            content: `[Session: genre=${project.genre}, bpm=${project.bpm}, key=${project.key} ${project.scale}] ${userText}`,
           },
         ],
       }),

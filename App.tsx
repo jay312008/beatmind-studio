@@ -282,11 +282,23 @@ function MainApp() {
   };
 
   const handleSendMessage = async (text: string) => {
+    const history = messages.slice(-8).map((m) => ({
+      role: (m.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
+      content: m.text,
+    }));
     setMessages((prev) => [
       ...prev,
       { id: `${Date.now()}-u`, role: 'user', text, timestamp: Date.now() },
     ]);
-    const result = await callLiveProducerLLM(text, project, mode, currentStage, apiKey, selectedModel);
+    const result = await callLiveProducerLLM(
+      text,
+      project,
+      mode,
+      currentStage,
+      apiKey,
+      selectedModel,
+      history
+    );
     setProject(result.updatedProject);
     if (result.approvalStage) setCurrentStage(result.approvalStage);
     pushProducerMessage(result.reply, result.actionBadges, result.approvalStage);
