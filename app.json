@@ -30,6 +30,9 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
+    "experiments": {
+      "baseUrl": "/beatmind-studio"
+    },
     "plugins": [
       "expo-audio",
       "expo-font",
