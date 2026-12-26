@@ -98,6 +98,8 @@ export interface ChatMessage {
   timestamp: number;
   actionBadges?: string[];
   approvalStage?: StepStage;
+  beatSnapshot?: BeatProject;
+  snapshotLabel?: string;
 }
 
 export const INITIAL_PROJECT: BeatProject = {

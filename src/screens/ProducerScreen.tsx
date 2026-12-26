@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -10,34 +11,51 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ChatMessage, ProducerMode, StepStage } from '../types/studio';
+import { BeatProject, ChatMessage, ProducerMode, StepStage } from '../types/studio';
 
 interface Props {
   messages: ChatMessage[];
   mode: ProducerMode;
   currentStage: StepStage | null;
+  isPlaying: boolean;
+  activeMsgId: string | null;
+  activeBar: number;
+  stashedCount: number;
   onChangeMode: (mode: ProducerMode) => void;
   onSendMessage: (text: string) => void;
   onStepAction: (stage: StepStage, action: 'approve' | 'variation') => void;
+  onPlaySnapshot: (msgId: string, snapshot: BeatProject) => void;
+  onStopPlayback: () => void;
+  onAdjustSnapshotVolume: (snapshot: BeatProject, delta: number) => void;
+  onOpenInStudio: (snapshot: BeatProject) => void;
 }
 
 const SUGGESTIONS = [
-  'Make an Afrobeats beat',
-  'Switch to Amapiano log drum',
-  'Make it R&B & slower',
-  'Change piano chords',
-  'Drop drums & boost bass',
+  'Make a sad piano',
+  'Add smooth Afrobeats drums',
+  'Add heavy log drum bass',
+  'Combine all layers together',
+  'Switch to Makossa 122 BPM',
 ];
 
 export const ProducerScreen: React.FC<Props> = ({
   messages,
   mode,
   currentStage,
+  isPlaying,
+  activeMsgId,
+  activeBar,
+  stashedCount,
   onChangeMode,
   onSendMessage,
   onStepAction,
+  onPlaySnapshot,
+  onStopPlayback,
+  onAdjustSnapshotVolume,
+  onOpenInStudio,
 }) => {
   const [input, setInput] = useState('');
+  const [listening, setListening] = useState(false);
   const listRef = useRef<FlatList<ChatMessage>>(null);
 
   const send = (override?: string) => {
@@ -48,6 +66,32 @@ export const ProducerScreen: React.FC<Props> = ({
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 120);
   };
 
+  const handleVoiceSpeak = () => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      if (!SR) {
+        Alert.alert('Voice Input', 'Your browser does not support Speech Recognition. Try Chrome on Android/Desktop.');
+        return;
+      }
+      const recognition = new SR();
+      recognition.lang = 'en-US';
+      recognition.interimResults = false;
+      recognition.onstart = () => setListening(true);
+      recognition.onend = () => setListening(false);
+      recognition.onerror = () => setListening(false);
+      recognition.onresult = (e: any) => {
+        const transcript = e?.results?.[0]?.[0]?.transcript || '';
+        if (transcript.trim()) {
+          setInput(transcript.trim());
+          send(transcript.trim());
+        }
+      };
+      recognition.start();
+    } else {
+      Alert.alert('Voice Input', 'Use your keyboard microphone icon on mobile to speak directly to Kickwise!');
+    }
+  };
+
   return (
     <KeyboardAvoidingView
       style={styles.container}
@@ -56,7 +100,12 @@ export const ProducerScreen: React.FC<Props> = ({
     >
       {/* Mode Switch Header */}
       <View style={styles.modeBar}>
-        <Text style={styles.modeLabel}>PRODUCER WORKFLOW</Text>
+        <View>
+          <Text style={styles.modeLabel}>PRODUCER WORKFLOW</Text>
+          {stashedCount > 0 && (
+            <Text style={styles.stashTag}>{stashedCount} saved layers ready to combine</Text>
+          )}
+        </View>
         <View style={styles.segmented}>
           <TouchableOpacity
             onPress={() => onChangeMode('step-by-step')}
@@ -86,15 +135,86 @@ export const ProducerScreen: React.FC<Props> = ({
         onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
         renderItem={({ item }) => {
           const isUser = item.role === 'user';
+          const isThisPlaying = isPlaying && activeMsgId === item.id;
           return (
             <View style={[styles.bubble, isUser ? styles.userBubble : styles.aiBubble]}>
               {!isUser && (
                 <View style={styles.aiHeader}>
-                  <Ionicons name="sparkles" size={12} color="#A78BFA" />
-                  <Text style={styles.aiTag}>AI PRODUCER</Text>
+                  <Ionicons name="sparkles" size={12} color="#D2F865" />
+                  <Text style={styles.aiTag}>KICKWISE AI</Text>
                 </View>
               )}
               <Text style={styles.text}>{item.text}</Text>
+
+              {/* Inline Playable Beat Player Card */}
+              {!isUser && item.beatSnapshot && (
+                <View style={styles.playerCard}>
+                  <View style={styles.playerTop}>
+                    <TouchableOpacity
+                      onPress={() =>
+                        isThisPlaying
+                          ? onStopPlayback()
+                          : onPlaySnapshot(item.id, item.beatSnapshot!)
+                      }
+                      style={[styles.playBtn, isThisPlaying && styles.playBtnOn]}
+                    >
+                      <Ionicons
+                        name={isThisPlaying ? 'pause' : 'play'}
+                        size={16}
+                        color="#090A0F"
+                      />
+                    </TouchableOpacity>
+
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.snapTitle} numberOfLines={1}>
+                        {item.snapshotLabel || item.beatSnapshot.title}
+                      </Text>
+                      <Text style={styles.snapMeta}>
+                        {item.beatSnapshot.genre.toUpperCase()} • {item.beatSnapshot.bpm} BPM •{' '}
+                        {item.beatSnapshot.key} {item.beatSnapshot.scale}
+                      </Text>
+                    </View>
+
+                    {/* Volume Low / High */}
+                    <View style={styles.volGroup}>
+                      <TouchableOpacity
+                        onPress={() => onAdjustSnapshotVolume(item.beatSnapshot!, -0.15)}
+                        style={styles.volBtn}
+                      >
+                        <Ionicons name="volume-low" size={14} color="#CBD5E1" />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => onAdjustSnapshotVolume(item.beatSnapshot!, 0.15)}
+                        style={styles.volBtn}
+                      >
+                        <Ionicons name="volume-high" size={14} color="#D2F865" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  {/* 4-Bar Timeline Scrubber */}
+                  <View style={styles.barRow}>
+                    {[0, 1, 2, 3].map((b) => (
+                      <TouchableOpacity
+                        key={b}
+                        onPress={() => onPlaySnapshot(item.id, item.beatSnapshot!)}
+                        style={[
+                          styles.barSeg,
+                          isThisPlaying && activeBar === b && styles.barSegActive,
+                        ]}
+                      />
+                    ))}
+                  </View>
+
+                  <TouchableOpacity
+                    onPress={() => onOpenInStudio(item.beatSnapshot!)}
+                    style={styles.studioLink}
+                  >
+                    <Ionicons name="grid-outline" size={13} color="#D2F865" />
+                    <Text style={styles.studioLinkText}>Open in Studio Timeline →</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
 
               {item.actionBadges && item.actionBadges.length > 0 && (
                 <View style={styles.badges}>
@@ -147,19 +267,25 @@ export const ProducerScreen: React.FC<Props> = ({
         />
       </View>
 
-      {/* Input */}
+      {/* Input Row with Voice Mic Button */}
       <View style={styles.inputRow}>
+        <TouchableOpacity
+          onPress={handleVoiceSpeak}
+          style={[styles.micBtn, listening && styles.micBtnOn]}
+        >
+          <Ionicons name="mic" size={18} color={listening ? '#090A0F' : '#FF4D6D'} />
+        </TouchableOpacity>
         <TextInput
           value={input}
           onChangeText={setInput}
-          placeholder="Describe the beat, chords, drums, or mood..."
+          placeholder={listening ? 'Listening...' : 'Speak or type your beat idea...'}
           placeholderTextColor="#64748B"
           style={styles.input}
           onSubmitEditing={() => send()}
           returnKeyType="send"
         />
         <TouchableOpacity onPress={() => send()} style={styles.sendBtn}>
-          <Ionicons name="arrow-up" size={20} color="#fff" />
+          <Ionicons name="arrow-up" size={20} color="#090A0F" />
         </TouchableOpacity>
       </View>
     </KeyboardAvoidingView>
@@ -167,31 +293,32 @@ export const ProducerScreen: React.FC<Props> = ({
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#07090F' },
+  container: { flex: 1, backgroundColor: '#090A0F' },
   modeBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#161C2C',
   },
   modeLabel: { color: '#64748B', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  stashTag: { color: '#D2F865', fontSize: 10, fontWeight: '700', marginTop: 2 },
   segmented: {
     flexDirection: 'row',
-    backgroundColor: '#111521',
+    backgroundColor: '#12141D',
     borderRadius: 999,
     padding: 3,
     borderWidth: 1,
-    borderColor: '#1F263B',
+    borderColor: '#222638',
   },
-  segBtn: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999 },
-  segBtnActive: { backgroundColor: '#8B5CF6' },
-  segText: { color: '#94A3B8', fontSize: 11, fontWeight: '700' },
-  segTextActive: { color: '#fff' },
+  segBtn: { paddingHorizontal: 11, paddingVertical: 5, borderRadius: 999 },
+  segBtnActive: { backgroundColor: '#D2F865' },
+  segText: { color: '#94A3B8', fontSize: 11, fontWeight: '800' },
+  segTextActive: { color: '#090A0F' },
   list: { padding: 14, gap: 12 },
-  bubble: { maxWidth: '88%', padding: 14, borderRadius: 18 },
+  bubble: { maxWidth: '90%', padding: 14, borderRadius: 18 },
   userBubble: {
     alignSelf: 'flex-end',
     backgroundColor: '#8B5CF6',
@@ -199,14 +326,57 @@ const styles = StyleSheet.create({
   },
   aiBubble: {
     alignSelf: 'flex-start',
-    backgroundColor: '#111521',
+    backgroundColor: '#12141D',
     borderWidth: 1,
-    borderColor: '#1F263B',
+    borderColor: '#222638',
     borderBottomLeftRadius: 4,
   },
   aiHeader: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 5 },
-  aiTag: { color: '#A78BFA', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  aiTag: { color: '#D2F865', fontSize: 10, fontWeight: '900', letterSpacing: 1 },
   text: { color: '#F8FAFC', fontSize: 14, lineHeight: 20 },
+  playerCard: {
+    marginTop: 12,
+    backgroundColor: '#090A0F',
+    borderRadius: 14,
+    padding: 11,
+    borderWidth: 1,
+    borderColor: '#262C42',
+  },
+  playerTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  playBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#D2F865',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playBtnOn: { backgroundColor: '#FF4D6D' },
+  snapTitle: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  snapMeta: { color: '#94A3B8', fontSize: 10, fontWeight: '700', marginTop: 2 },
+  volGroup: { flexDirection: 'row', gap: 4 },
+  volBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#161A28',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  barRow: { flexDirection: 'row', gap: 5, marginTop: 10 },
+  barSeg: { flex: 1, height: 6, borderRadius: 3, backgroundColor: '#1E2336' },
+  barSegActive: { backgroundColor: '#D2F865' },
+  studioLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    marginTop: 10,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#1A1F30',
+  },
+  studioLinkText: { color: '#D2F865', fontSize: 11, fontWeight: '800' },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
   badge: {
     paddingHorizontal: 8,
@@ -230,18 +400,18 @@ const styles = StyleSheet.create({
     flex: 1.3,
     paddingVertical: 9,
     borderRadius: 10,
-    backgroundColor: '#10B981',
+    backgroundColor: '#D2F865',
     alignItems: 'center',
   },
-  okText: { color: '#052E16', fontSize: 12, fontWeight: '800' },
+  okText: { color: '#090A0F', fontSize: 12, fontWeight: '900' },
   chipsWrap: { paddingVertical: 8 },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 999,
-    backgroundColor: '#111521',
+    backgroundColor: '#12141D',
     borderWidth: 1,
-    borderColor: '#1F263B',
+    borderColor: '#222638',
   },
   chipText: { color: '#CBD5E1', fontSize: 12, fontWeight: '600' },
   inputRow: {
@@ -255,22 +425,33 @@ const styles = StyleSheet.create({
     borderTopColor: '#161C2C',
     backgroundColor: '#090A0F',
   },
+  micBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: '#23141E',
+    borderWidth: 1,
+    borderColor: '#FF4D6D',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  micBtnOn: { backgroundColor: '#D2F865', borderColor: '#D2F865' },
   input: {
     flex: 1,
-    backgroundColor: '#111521',
+    backgroundColor: '#12141D',
     color: '#fff',
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 11,
     fontSize: 14,
     borderWidth: 1,
-    borderColor: '#1F263B',
+    borderColor: '#222638',
   },
   sendBtn: {
     width: 42,
     height: 42,
     borderRadius: 14,
-    backgroundColor: '#8B5CF6',
+    backgroundColor: '#D2F865',
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -109,6 +109,8 @@ function MainApp() {
   const [isRecording, setIsRecording] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
   const [activeBar, setActiveBar] = useState(0);
+  const [activeMsgId, setActiveMsgId] = useState<string | null>(null);
+  const [stashedTracks, setStashedTracks] = useState<('chords' | 'drums' | 'bass' | 'melody')[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedModel, setSelectedModel] = useState<string>(AI_MODELS[0].id);
   const [apiKey, setApiKey] = useState<string>(() => {
@@ -188,19 +190,25 @@ function MainApp() {
   const pushProducerMessage = (
     text: string,
     actionBadges?: string[],
-    approvalStage?: StepStage
+    approvalStage?: StepStage,
+    beatSnapshot?: BeatProject,
+    snapshotLabel?: string
   ) => {
+    const id = `${Date.now()}-${Math.random()}`;
     setMessages((prev) => [
       ...prev,
       {
-        id: `${Date.now()}-${Math.random()}`,
+        id,
         role: 'producer',
         text,
         timestamp: Date.now(),
         actionBadges,
         approvalStage,
+        beatSnapshot,
+        snapshotLabel,
       },
     ]);
+    return id;
   };
 
   const toggleRecordVocal = async () => {
@@ -297,12 +305,25 @@ function MainApp() {
       currentStage,
       apiKey,
       selectedModel,
-      history
+      history,
+      stashedTracks
     );
     setProject(result.updatedProject);
+    if (result.stashedTrack && !stashedTracks.includes(result.stashedTrack)) {
+      setStashedTracks((prev) => [...prev, result.stashedTrack!]);
+    }
     if (result.approvalStage) setCurrentStage(result.approvalStage);
-    pushProducerMessage(result.reply, result.actionBadges, result.approvalStage);
-    if (result.autoPlay) startPlayback(result.updatedProject);
+    const msgId = pushProducerMessage(
+      result.reply,
+      result.actionBadges,
+      result.approvalStage,
+      result.autoPlay ? result.updatedProject : undefined,
+      result.snapshotLabel
+    );
+    if (result.autoPlay) {
+      setActiveMsgId(msgId);
+      startPlayback(result.updatedProject);
+    }
   };
 
   const handleStepAction = (stage: StepStage, action: 'approve' | 'variation') => {
@@ -484,9 +505,40 @@ function MainApp() {
             messages={messages}
             mode={mode}
             currentStage={currentStage}
+            isPlaying={isPlaying}
+            activeMsgId={activeMsgId}
+            activeBar={activeBar}
+            stashedCount={stashedTracks.length}
             onChangeMode={setMode}
             onSendMessage={handleSendMessage}
             onStepAction={handleStepAction}
+            onPlaySnapshot={(msgId, snap) => {
+              setActiveMsgId(msgId);
+              setProject(snap);
+              startPlayback(snap);
+            }}
+            onStopPlayback={() => {
+              setActiveMsgId(null);
+              stopPlayback();
+            }}
+            onAdjustSnapshotVolume={(snap, delta) => {
+              const clamp = (v: number) => Math.max(0.1, Math.min(1, v + delta));
+              const updated: BeatProject = {
+                ...snap,
+                tracks: {
+                  chords: { ...snap.tracks.chords, volume: clamp(snap.tracks.chords.volume) },
+                  drums: { ...snap.tracks.drums, volume: clamp(snap.tracks.drums.volume) },
+                  bass: { ...snap.tracks.bass, volume: clamp(snap.tracks.bass.volume) },
+                  melody: { ...snap.tracks.melody, volume: clamp(snap.tracks.melody.volume) },
+                },
+              };
+              setProject(updated);
+              beatEngineRef.current?.updateProject(updated);
+            }}
+            onOpenInStudio={(snap) => {
+              setProject(snap);
+              setActiveTab('studio');
+            }}
           />
         )}
         {activeTab === 'vocals' && (

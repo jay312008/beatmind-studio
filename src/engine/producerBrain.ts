@@ -268,29 +268,36 @@ export async function callLiveProducerLLM(
   currentStage: StepStage | null,
   _apiKey: string,
   selectedModel: string = AI_MODELS[0].id,
-  history: { role: 'user' | 'assistant'; content: string }[] = []
-): Promise<ProducerResult> {
+  history: { role: 'user' | 'assistant'; content: string }[] = [],
+  stashedTracks: TrackId[] = []
+): Promise<ProducerResult & { stashedTrack?: TrackId; combinedAll?: boolean; snapshotLabel?: string }> {
   if (selectedModel === 'offline') {
     return processProducerMessage(userText, project, mode, currentStage);
   }
 
   try {
-    const systemPrompt = `You are Kickwise, an expert AI music producer inside a live beat studio app.
-You remember the conversation history and act immediately when asked to make, build, change, or play a beat.
+    const systemPrompt = `You are Kickwise, an AI music producer directly controlling a live multi-track beat engine.
+Current workflow mode: "${mode}".
+Previously saved step-by-step layers in memory: [${stashedTracks.join(', ') || 'none'}].
+
 Always respond in valid JSON with this exact shape:
 {
-  "reply": "Your natural, concise producer reply (do NOT repeat the song title every turn)",
-  "updateBeat": true or false,
+  "reply": "Short, natural producer reply",
+  "action": "set_layer|combine_all|quick_beat|chat",
+  "targetTrack": "chords|drums|bass|melody|null",
   "genre": "afrobeats|amapiano|makossa|bikutsi|rnb|trap|drill|boombap|gospel|lofi|dancehall|house",
   "bpm": 102,
   "key": "C|C#|D|D#|E|F|F#|G|G#|A|A#|B",
   "scale": "minor|major",
   "enableTracks": ["chords", "drums", "bass", "melody"],
-  "badges": ["Afrobeats", "102 BPM", "Playing"]
+  "snapshotLabel": "Sad Afrobeats Piano (102 BPM)",
+  "badges": ["Piano Ready", "102 BPM"]
 }
 RULES:
-- When the artist says "Make an Afrobeats beat", "Switch to Amapiano", "Yes", "Play it", or asks for ANY beat/instrument/tempo change: set "updateBeat": true IMMEDIATELY and confirm it is now playing—do NOT stall by asking what vibe they want first.
-- Only set "updateBeat": false when the artist is purely greeting you ("Hi") or asking for lyrics/advice.
+- If the artist asks to combine / join / merge all saved layers together: set "action": "combine_all" and enable all saved tracks + any missing core tracks.
+- In "step-by-step" mode: if the artist asks for ONE instrument (e.g. "sad piano", "smooth drums", "heavy bass", "log drum"), set "action": "set_layer" and "targetTrack" to that instrument ("chords", "drums", "bass", or "melody") so they can audition it clearly.
+- In "quick" mode or if they ask for a full beat: set "action": "quick_beat" and enable ["chords","drums","bass","melody"].
+- Only set "action": "chat" for greetings or lyric/advice questions.
 - Never modify locked tracks.`;
 
     const recentHistory = history.slice(-8);
@@ -307,7 +314,7 @@ RULES:
           ...recentHistory,
           {
             role: 'user',
-            content: `[Session: genre=${project.genre}, bpm=${project.bpm}, key=${project.key} ${project.scale}] ${userText}`,
+            content: `[Mode=${mode}, Genre=${project.genre}, BPM=${project.bpm}, Key=${project.key} ${project.scale}] ${userText}`,
           },
         ],
       }),
@@ -330,7 +337,7 @@ RULES:
     if (!raw) {
       return {
         updatedProject: project,
-        reply: `AI Error: Model returned empty content (finish_reason: ${data?.choices?.[0]?.finish_reason || 'unknown'}). Try switching model or retrying.`,
+        reply: `AI Error: Model returned empty content (finish_reason: ${data?.choices?.[0]?.finish_reason || 'unknown'}).`,
         actionBadges: ['Empty Response'],
         approvalStage: currentStage ?? undefined,
         autoPlay: false,
@@ -350,7 +357,10 @@ RULES:
 
     const parsed = JSON.parse(jsonMatch[0]);
     const next = cloneProject(project);
-    const shouldUpdate = parsed.updateBeat === true;
+    const action = parsed.action || 'chat';
+    const shouldUpdate = action !== 'chat';
+    let stashedTrack: TrackId | undefined;
+    let combinedAll = false;
 
     if (shouldUpdate) {
       if (parsed.genre && parsed.genre in GENRE_BRAINS) next.genre = parsed.genre;
@@ -358,10 +368,36 @@ RULES:
       if (parsed.key) next.key = parsed.key;
       if (parsed.scale === 'minor' || parsed.scale === 'major') next.scale = parsed.scale;
 
-      if (Array.isArray(parsed.enableTracks)) {
+      if (action === 'set_layer' && parsed.targetTrack && parsed.targetTrack in next.tracks) {
+        const tId = parsed.targetTrack as TrackId;
+        stashedTrack = tId;
         (['chords', 'drums', 'bass', 'melody'] as TrackId[]).forEach((id) => {
-          if (!next.tracks[id].locked && parsed.enableTracks.includes(id)) {
+          if (!next.tracks[id].locked) {
+            next.tracks[id].enabled = id === tId || stashedTracks.includes(id);
+            next.tracks[id].muted = false;
+            if (id === tId) {
+              next.tracks[id].variation = (next.tracks[id].variation + 1) % 3;
+            }
+          }
+        });
+      } else if (action === 'combine_all') {
+        combinedAll = true;
+        const toEnable: TrackId[] =
+          stashedTracks.length > 0 ? stashedTracks : ['chords', 'drums', 'bass', 'melody'];
+        (['chords', 'drums', 'bass', 'melody'] as TrackId[]).forEach((id) => {
+          if (!next.tracks[id].locked) {
+            next.tracks[id].enabled = toEnable.includes(id) || id === 'chords' || id === 'drums' || id === 'bass';
+            next.tracks[id].muted = false;
+          }
+        });
+      } else {
+        const list: TrackId[] = Array.isArray(parsed.enableTracks)
+          ? parsed.enableTracks
+          : ['chords', 'drums', 'bass', 'melody'];
+        (['chords', 'drums', 'bass', 'melody'] as TrackId[]).forEach((id) => {
+          if (!next.tracks[id].locked && list.includes(id)) {
             next.tracks[id].enabled = true;
+            next.tracks[id].muted = false;
             next.tracks[id].variation = (next.tracks[id].variation + 1) % 3;
           }
         });
@@ -374,6 +410,11 @@ RULES:
       actionBadges: Array.isArray(parsed.badges) && shouldUpdate ? ['Live AI', ...parsed.badges] : ['Live AI'],
       approvalStage: shouldUpdate ? (currentStage ?? 'arranged') : (currentStage ?? undefined),
       autoPlay: shouldUpdate,
+      stashedTrack,
+      combinedAll,
+      snapshotLabel: shouldUpdate
+        ? parsed.snapshotLabel || `${GENRE_BRAINS[next.genre].label} • ${next.bpm} BPM`
+        : undefined,
     };
   } catch (err: any) {
     return {
