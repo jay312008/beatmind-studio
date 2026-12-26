@@ -276,29 +276,43 @@ export async function callLiveProducerLLM(
   }
 
   try {
-    const systemPrompt = `You are Kickwise, an AI music producer directly controlling a live multi-track beat engine.
-Current workflow mode: "${mode}".
-Previously saved step-by-step layers in memory: [${stashedTracks.join(', ') || 'none'}].
+    const entropySeed = Math.floor(Math.random() * 9000) + 1000;
+    const systemPrompt = `You are Kickwise, a world-class music professor and AI producer controlling a live multi-track synthesizer engine.
+Current mode: "${mode}". Saved step-by-step layers: [${stashedTracks.join(', ') || 'none'}]. Unique creativity seed: #${entropySeed}.
 
-Always respond in valid JSON with this exact shape:
+Respond ONLY in valid JSON with this exact shape:
 {
-  "reply": "Short, natural producer reply",
-  "action": "set_layer|combine_all|quick_beat|chat",
+  "reply": "Your natural, helpful producer response",
+  "action": "chat|set_layer|combine_all|quick_beat",
   "targetTrack": "chords|drums|bass|melody|null",
   "genre": "afrobeats|amapiano|makossa|bikutsi|rnb|trap|drill|boombap|gospel|lofi|dancehall|house",
-  "bpm": 102,
+  "bpm": 100,
   "key": "C|C#|D|D#|E|F|F#|G|G#|A|A#|B",
   "scale": "minor|major",
   "enableTracks": ["chords", "drums", "bass", "melody"],
-  "snapshotLabel": "Sad Afrobeats Piano (102 BPM)",
-  "badges": ["Piano Ready", "102 BPM"]
+  "snapshotLabel": "Unique descriptive title of this beat",
+  "badges": ["Custom Composed", "Key", "BPM"],
+  "customPlan": {
+    "chordProgression": [0, 5, 3, 4],
+    "chordRhythm": [1,0,0,0, 0,0,1,0, 0,0,0,0, 0,0,0,0],
+    "chordOctave": 0,
+    "kick": [1,0,0,0, 0,0,1,0, 1,0,0,0, 0,0,0,0],
+    "rim": [0,0,0,1, 0,0,0,0, 0,0,0,1, 0,0,1,0],
+    "hat": [1,0,1,0, 1,0,1,1, 1,0,1,0, 1,0,1,0],
+    "shaker": [0,1,0,1, 0,1,0,1, 0,1,0,1, 0,1,0,1],
+    "log": [0,0,0,0, 0,0,0,0, 0,0,1,0, 0,1,0,0],
+    "bassSteps": [1,0,0,0, 0,0,1,0, 0,0,1,0, 0,0,0,0],
+    "melodySteps": [0,-1,2,-1, 4,-1,3,-1, 2,-1,0,-1, -1,4,2,-1],
+    "melodyOctave": 0
+  }
 }
-RULES:
-- If the artist asks to combine / join / merge all saved layers together: set "action": "combine_all" and enable all saved tracks + any missing core tracks.
-- In "step-by-step" mode: if the artist asks for ONE instrument (e.g. "sad piano", "smooth drums", "heavy bass", "log drum"), set "action": "set_layer" and "targetTrack" to that instrument ("chords", "drums", "bass", or "melody") so they can audition it clearly.
-- In "quick" mode or if they ask for a full beat: set "action": "quick_beat" and enable ["chords","drums","bass","melody"].
-- Only set "action": "chat" for greetings or lyric/advice questions.
-- Never modify locked tracks.`;
+
+CRITICAL RULES:
+1. NEVER generate a beat when the artist just says "hi", "hello", "hey", or chats casually. Set "action": "chat" and omit "customPlan".
+2. If the artist gives a VAGUE request (e.g. "make me a sad beat" with no style/tempo/pitch details), set "action": "chat" and ask 2-3 short producer follow-up questions (e.g. style/groove options, high vs low melody pitch, slow vs mid tempo).
+3. If the artist gives SPECIFIC instructions (e.g. "sad low-pitch piano at 90 BPM", "smooth Afrobeats drums", "make it faster") OR answers your follow-up questions OR says "build it / go ahead": set "action" to "set_layer" (for 1 instrument in step-by-step), "combine_all" (to join saved layers), or "quick_beat" (for a full beat).
+4. ALWAYS compose a BRAND-NEW, ORIGINAL "customPlan" from scratch (vary key, BPM, chordProgression, chordRhythm, drums, bassSteps, melodySteps, and octaves -12/0/+12). NEVER repeat the same beat twice unless explicitly asked!
+5. Never modify locked tracks.`;
 
     const recentHistory = history.slice(-8);
 
@@ -314,7 +328,7 @@ RULES:
           ...recentHistory,
           {
             role: 'user',
-            content: `[Mode=${mode}, Genre=${project.genre}, BPM=${project.bpm}, Key=${project.key} ${project.scale}] ${userText}`,
+            content: `[Mode=${mode}] ${userText}`,
           },
         ],
       }),
@@ -367,6 +381,12 @@ RULES:
       if (typeof parsed.bpm === 'number') next.bpm = Math.max(65, Math.min(165, Math.round(parsed.bpm)));
       if (parsed.key) next.key = parsed.key;
       if (parsed.scale === 'minor' || parsed.scale === 'major') next.scale = parsed.scale;
+      if (parsed.customPlan && typeof parsed.customPlan === 'object') {
+        next.customPlan = {
+          ...(next.customPlan || {}),
+          ...parsed.customPlan,
+        };
+      }
 
       if (action === 'set_layer' && parsed.targetTrack && parsed.targetTrack in next.tracks) {
         const tId = parsed.targetTrack as TrackId;

@@ -206,21 +206,28 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
     const genre = project.genre || 'afrobeats';
     const rootOffset = NOTE_MAP[project.key] || 0;
     const scale = SCALES[project.scale || 'minor'];
+    const cp = project.customPlan || null;
     const progList = PROGRESSIONS[genre] || PROGRESSIONS.afrobeats;
-    const prog = progList[(project.tracks.chords.variation || 0) % progList.length];
-    const deg = prog[barIndex];
+    const prog = (cp && Array.isArray(cp.chordProgression) && cp.chordProgression.length >= 4)
+      ? cp.chordProgression
+      : progList[(project.tracks.chords.variation || 0) % progList.length];
+    const deg = Math.abs(Math.round(prog[barIndex] || 0)) % 7;
 
     const stepDur = (60 / (project.bpm || 104)) / 4;
 
     // 1. Chords / Piano
     if (isTrackAudible('chords')) {
       const vol = project.tracks.chords.volume;
-      const shouldHit = stepInBar === 0 || (genre === 'afrobeats' && stepInBar === 6) || (genre === 'amapiano' && stepInBar === 10);
+      const shouldHit = (cp && Array.isArray(cp.chordRhythm) && cp.chordRhythm.length === 16)
+        ? !!cp.chordRhythm[stepInBar]
+        : (stepInBar === 0 || (genre === 'afrobeats' && stepInBar === 6) || (genre === 'amapiano' && stepInBar === 10));
       if (shouldHit) {
-        const root = 60 + rootOffset + scale[deg % 7];
-        const third = 60 + rootOffset + scale[(deg + 2) % 7] + ((deg + 2) >= 7 ? 12 : 0);
-        const fifth = 60 + rootOffset + scale[(deg + 4) % 7] + ((deg + 4) >= 7 ? 12 : 0);
-        const seventh = 60 + rootOffset + scale[(deg + 6) % 7] + ((deg + 6) >= 7 ? 12 : 0);
+        const oct = (cp && typeof cp.chordOctave === 'number') ? cp.chordOctave : 0;
+        const baseMidi = 60 + oct + rootOffset;
+        const root = baseMidi + scale[deg % 7];
+        const third = baseMidi + scale[(deg + 2) % 7] + ((deg + 2) >= 7 ? 12 : 0);
+        const fifth = baseMidi + scale[(deg + 4) % 7] + ((deg + 4) >= 7 ? 12 : 0);
+        const seventh = baseMidi + scale[(deg + 6) % 7] + ((deg + 6) >= 7 ? 12 : 0);
         playChord(now, [root, third, fifth, seventh], stepDur * 5.5, vol);
       }
     }
@@ -230,10 +237,14 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
       const vol = project.tracks.drums.volume;
       const dList = DRUMS[genre] || DRUMS.afrobeats;
       const d = dList[(project.tracks.drums.variation || 0) % dList.length];
-      if (d.k[stepInBar]) playKick(now, vol);
-      if (d.r[stepInBar]) playRim(now, vol);
-      if (d.h[stepInBar]) playHat(now, vol);
-      if (d.s[stepInBar]) playShaker(now, vol, stepInBar % 4 === 0);
+      const kickArr = (cp && Array.isArray(cp.kick) && cp.kick.length === 16) ? cp.kick : d.k;
+      const rimArr = (cp && Array.isArray(cp.rim) && cp.rim.length === 16) ? cp.rim : d.r;
+      const hatArr = (cp && Array.isArray(cp.hat) && cp.hat.length === 16) ? cp.hat : d.h;
+      const shakerArr = (cp && Array.isArray(cp.shaker) && cp.shaker.length === 16) ? cp.shaker : d.s;
+      if (kickArr[stepInBar]) playKick(now, vol);
+      if (rimArr[stepInBar]) playRim(now, vol);
+      if (hatArr[stepInBar]) playHat(now, vol);
+      if (shakerArr[stepInBar]) playShaker(now, vol, stepInBar % 4 === 0);
     }
 
     // 3. Bass / Log Drum
@@ -242,9 +253,11 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
       const bassRoot = 36 + rootOffset + scale[deg % 7];
       const dList = DRUMS[genre] || DRUMS.afrobeats;
       const d = dList[(project.tracks.bass.variation || 0) % dList.length];
-      if (d.l[stepInBar]) {
+      const logArr = (cp && Array.isArray(cp.log) && cp.log.length === 16) ? cp.log : d.l;
+      const bassArr = (cp && Array.isArray(cp.bassSteps) && cp.bassSteps.length === 16) ? cp.bassSteps : null;
+      if (logArr[stepInBar]) {
         playLogDrum(now, bassRoot + 12, vol);
-      } else if (stepInBar === 0 || stepInBar === 6 || stepInBar === 10) {
+      } else if (bassArr ? bassArr[stepInBar] : (stepInBar === 0 || stepInBar === 6 || stepInBar === 10)) {
         playBass(now, bassRoot, stepDur * 3.2, vol);
       }
     }
@@ -252,12 +265,21 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
     // 4. Melody / Pluck
     if (isTrackAudible('melody')) {
       const vol = project.tracks.melody.volume;
-      const melodySteps = [0, 3, 6, 10, 14];
-      const idx = melodySteps.indexOf(stepInBar);
-      if (idx !== -1) {
-        const noteDeg = (deg + idx * 2 + (project.tracks.melody.variation || 0)) % 7;
-        const midi = 72 + rootOffset + scale[noteDeg];
-        playPluck(now, midi, vol);
+      const melOct = (cp && typeof cp.melodyOctave === 'number') ? cp.melodyOctave : 0;
+      if (cp && Array.isArray(cp.melodySteps) && cp.melodySteps.length === 16) {
+        const mDeg = cp.melodySteps[stepInBar];
+        if (typeof mDeg === 'number' && mDeg >= 0) {
+          const midi = 72 + melOct + rootOffset + scale[Math.round(mDeg) % 7];
+          playPluck(now, midi, vol);
+        }
+      } else {
+        const melodySteps = [0, 3, 6, 10, 14];
+        const idx = melodySteps.indexOf(stepInBar);
+        if (idx !== -1) {
+          const noteDeg = (deg + idx * 2 + (project.tracks.melody.variation || 0)) % 7;
+          const midi = 72 + melOct + rootOffset + scale[noteDeg];
+          playPluck(now, midi, vol);
+        }
       }
     }
 

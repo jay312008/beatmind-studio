@@ -73,6 +73,12 @@ function MainApp() {
   const [activeBar, setActiveBar] = useState(0);
   const [activeMsgId, setActiveMsgId] = useState<string | null>(null);
   const [stashedTracks, setStashedTracks] = useState<('chords' | 'drums' | 'bass' | 'melody')[]>([]);
+  const [isThinking, setIsThinking] = useState(false);
+  const [productionProgress, setProductionProgress] = useState<{
+    step: number;
+    total: number;
+    label: string;
+  } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedModel, setSelectedModel] = useState<string>(AI_MODELS[0].id);
   const [apiKey, setApiKey] = useState<string>(() => {
@@ -251,6 +257,19 @@ function MainApp() {
     startPlayback(res.updatedProject);
   };
 
+  const PRODUCTION_STEPS = [
+    'Analyzing your musical direction & mood...',
+    'Selecting key, scale & harmonic tension...',
+    'Composing original 4-bar chord progression from scratch...',
+    'Voicing piano / keys & setting pitch register...',
+    'Designing unique 16-step drum & percussion pocket...',
+    'Crafting 808 / log drum bassline locked to harmony...',
+    'Writing counter-melody & rhythmic motifs...',
+    'Auditioning groove & checking instrument balance...',
+    'Applying EQ, compression, swing & spatial mix...',
+    'Finalizing master & rendering playable track...',
+  ];
+
   const handleSendMessage = async (text: string) => {
     const history = messages.slice(-8).map((m) => ({
       role: (m.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
@@ -260,6 +279,7 @@ function MainApp() {
       ...prev,
       { id: `${Date.now()}-u`, role: 'user', text, timestamp: Date.now() },
     ]);
+    setIsThinking(true);
     const result = await callLiveProducerLLM(
       text,
       project,
@@ -270,6 +290,20 @@ function MainApp() {
       history,
       stashedTracks
     );
+    setIsThinking(false);
+
+    if (result.autoPlay) {
+      for (let i = 0; i < PRODUCTION_STEPS.length; i++) {
+        setProductionProgress({
+          step: i + 1,
+          total: PRODUCTION_STEPS.length,
+          label: PRODUCTION_STEPS[i],
+        });
+        await new Promise((r) => setTimeout(r, 320));
+      }
+      setProductionProgress(null);
+    }
+
     setProject(result.updatedProject);
     if (result.stashedTrack && !stashedTracks.includes(result.stashedTrack)) {
       setStashedTracks((prev) => [...prev, result.stashedTrack!]);
@@ -468,6 +502,8 @@ function MainApp() {
             mode={mode}
             currentStage={currentStage}
             isPlaying={isPlaying}
+            isThinking={isThinking}
+            productionProgress={productionProgress}
             activeMsgId={activeMsgId}
             activeBar={activeBar}
             stashedCount={stashedTracks.length}

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   KeyboardAvoidingView,
@@ -18,6 +19,8 @@ interface Props {
   mode: ProducerMode;
   currentStage: StepStage | null;
   isPlaying: boolean;
+  isThinking: boolean;
+  productionProgress: { step: number; total: number; label: string } | null;
   activeMsgId: string | null;
   activeBar: number;
   stashedCount: number;
@@ -31,11 +34,10 @@ interface Props {
 }
 
 const SUGGESTIONS = [
-  'Make a sad piano',
-  'Add smooth Afrobeats drums',
-  'Add heavy log drum bass',
-  'Combine all layers together',
-  'Switch to Makossa 122 BPM',
+  'Make a sad low-pitch piano at 90 BPM',
+  'Add smooth drums to match',
+  'Combine all saved layers',
+  'Help me write a chorus',
 ];
 
 export const ProducerScreen: React.FC<Props> = ({
@@ -43,6 +45,8 @@ export const ProducerScreen: React.FC<Props> = ({
   mode,
   currentStage,
   isPlaying,
+  isThinking,
+  productionProgress,
   activeMsgId,
   activeBar,
   stashedCount,
@@ -133,6 +137,32 @@ export const ProducerScreen: React.FC<Props> = ({
         keyExtractor={(m) => m.id}
         contentContainerStyle={styles.list}
         onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+        ListFooterComponent={
+          productionProgress ? (
+            <View style={styles.progressCard}>
+              <View style={styles.progressTop}>
+                <ActivityIndicator size="small" color="#D2F865" />
+                <Text style={styles.progressTitle}>
+                  Producing Beat • Step {productionProgress.step}/{productionProgress.total}
+                </Text>
+              </View>
+              <Text style={styles.progressLabel}>{productionProgress.label}</Text>
+              <View style={styles.progressTrack}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    { width: `${(productionProgress.step / productionProgress.total) * 100}%` },
+                  ]}
+                />
+              </View>
+            </View>
+          ) : isThinking ? (
+            <View style={styles.thinkingRow}>
+              <ActivityIndicator size="small" color="#D2F865" />
+              <Text style={styles.thinkingText}>Kickwise AI is thinking...</Text>
+            </View>
+          ) : undefined
+        }
         renderItem={({ item }) => {
           const isUser = item.role === 'user';
           const isThisPlaying = isPlaying && activeMsgId === item.id;
@@ -455,4 +485,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  thinkingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#12141D',
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#222638',
+    alignSelf: 'flex-start',
+  },
+  thinkingText: { color: '#CBD5E1', fontSize: 12, fontWeight: '700' },
+  progressCard: {
+    backgroundColor: '#12141D',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#D2F86555',
+    gap: 8,
+  },
+  progressTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  progressTitle: { color: '#D2F865', fontSize: 12, fontWeight: '900' },
+  progressLabel: { color: '#F8FAFC', fontSize: 13, fontWeight: '600' },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#1E2336',
+    overflow: 'hidden',
+  },
+  progressFill: { height: '100%', backgroundColor: '#D2F865', borderRadius: 3 },
 });

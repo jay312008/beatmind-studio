@@ -47,6 +47,20 @@ export interface MixFxState {
   eq: number; // 0..100
 }
 
+export interface CustomSongPlan {
+  chordProgression: number[]; // 4 scale degrees (0..6)
+  chordRhythm: number[]; // 16 steps (0 or 1)
+  chordOctave: number; // -12, 0, or 12
+  kick: number[]; // 16 steps (0 or 1)
+  rim: number[]; // 16 steps (0 or 1)
+  hat: number[]; // 16 steps (0 or 1)
+  shaker: number[]; // 16 steps (0 or 1)
+  log: number[]; // 16 steps (0 or 1)
+  bassSteps: number[]; // 16 steps (0 or 1)
+  melodySteps: number[]; // 16 steps (-1 for rest, 0..7 for scale degree)
+  melodyOctave: number; // -12, 0, or 12
+}
+
 export interface BeatProject {
   id: string;
   title: string;
@@ -62,6 +76,7 @@ export interface BeatProject {
   tracks: Record<TrackId, TrackState>;
   vocal: VocalState;
   mix: MixFxState;
+  customPlan?: CustomSongPlan;
   createdAt: number;
 }
 
