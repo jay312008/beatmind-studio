@@ -4,16 +4,27 @@ import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { BEAT_ENGINE_HTML } from '../engine/beatEngineHtml';
 import { BeatProject } from '../types/studio';
 
+export interface StepTelemetry {
+  step: number;
+  bar: number;
+  absBar?: number;
+  totalBars?: number;
+  sectionName?: string;
+  elapsedSec?: number;
+  totalSec?: number;
+}
+
 export interface BeatEngineHandle {
   play: (project: BeatProject) => void;
   stop: () => void;
+  seekToBar: (bar: number) => void;
   updateProject: (project: BeatProject) => void;
   triggerDrum: (drum: 'kick' | 'rim' | 'hat' | 'shaker' | 'log') => void;
   triggerNote: (midi: number) => void;
 }
 
 interface Props {
-  onStep?: (step: number, bar: number) => void;
+  onStep?: (step: number, bar: number, telemetry?: StepTelemetry) => void;
 }
 
 export const HiddenBeatEngine = forwardRef<BeatEngineHandle, Props>(({ onStep }, ref) => {
@@ -26,7 +37,7 @@ export const HiddenBeatEngine = forwardRef<BeatEngineHandle, Props>(({ onStep },
       try {
         const data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
         if (data?.type === 'STEP' && onStep) {
-          onStep(data.step, data.bar);
+          onStep(data.step, data.bar, data);
         }
       } catch {
         // ignore
@@ -50,6 +61,7 @@ export const HiddenBeatEngine = forwardRef<BeatEngineHandle, Props>(({ onStep },
   useImperativeHandle(ref, () => ({
     play: (project) => send({ type: 'PLAY', project }),
     stop: () => send({ type: 'STOP' }),
+    seekToBar: (bar) => send({ type: 'SEEK', bar }),
     updateProject: (project) => send({ type: 'UPDATE_PROJECT', project }),
     triggerDrum: (drum) => send({ type: 'TRIGGER_DRUM', drum }),
     triggerNote: (midi) => send({ type: 'TRIGGER_NOTE', midi }),
@@ -59,7 +71,7 @@ export const HiddenBeatEngine = forwardRef<BeatEngineHandle, Props>(({ onStep },
     try {
       const data = JSON.parse(event.nativeEvent.data);
       if (data.type === 'STEP' && onStep) {
-        onStep(data.step, data.bar);
+        onStep(data.step, data.bar, data);
       }
     } catch {
       // ignore non-JSON messages

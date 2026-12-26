@@ -71,6 +71,9 @@ function MainApp() {
   const [isRecording, setIsRecording] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
   const [activeBar, setActiveBar] = useState(0);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [totalSec, setTotalSec] = useState(0);
+  const [sectionName, setSectionName] = useState('Intro');
   const [activeMsgId, setActiveMsgId] = useState<string | null>(null);
   const [stashedTracks, setStashedTracks] = useState<('chords' | 'drums' | 'bass' | 'melody')[]>([]);
   const [isThinking, setIsThinking] = useState(false);
@@ -377,9 +380,12 @@ function MainApp() {
       <StatusBar style="light" />
       <HiddenBeatEngine
         ref={beatEngineRef}
-        onStep={(step, bar) => {
+        onStep={(step, bar, telemetry) => {
           setActiveStep(step);
           setActiveBar(bar);
+          if (telemetry?.elapsedSec !== undefined) setElapsedSec(telemetry.elapsedSec);
+          if (telemetry?.totalSec !== undefined) setTotalSec(telemetry.totalSec);
+          if (telemetry?.sectionName) setSectionName(telemetry.sectionName);
         }}
       />
 
@@ -506,6 +512,9 @@ function MainApp() {
             productionProgress={productionProgress}
             activeMsgId={activeMsgId}
             activeBar={activeBar}
+            elapsedSec={elapsedSec}
+            totalSec={totalSec}
+            sectionName={sectionName}
             stashedCount={stashedTracks.length}
             onChangeMode={setMode}
             onSendMessage={handleSendMessage}
@@ -519,6 +528,7 @@ function MainApp() {
               setActiveMsgId(null);
               stopPlayback();
             }}
+            onSeekBar={(bar) => beatEngineRef.current?.seekToBar(bar)}
             onAdjustSnapshotVolume={(snap, delta) => {
               const clamp = (v: number) => Math.max(0.1, Math.min(1, v + delta));
               const updated: BeatProject = {

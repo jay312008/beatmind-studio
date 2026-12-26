@@ -61,6 +61,12 @@ export interface CustomSongPlan {
   melodyOctave: number; // -12, 0, or 12
 }
 
+export interface SongArrangementSection {
+  name: string; // e.g. 'Intro', 'Verse 1', 'Hook 1', 'Verse 2', 'Bridge', 'Final Hook', 'Outro'
+  bars: number;
+  tracks: TrackId[];
+}
+
 export interface BeatProject {
   id: string;
   title: string;
@@ -77,6 +83,8 @@ export interface BeatProject {
   vocal: VocalState;
   mix: MixFxState;
   customPlan?: CustomSongPlan;
+  arrangement?: SongArrangementSection[];
+  durationSeconds?: number;
   createdAt: number;
 }
 

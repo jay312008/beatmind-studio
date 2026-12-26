@@ -388,6 +388,25 @@ CRITICAL RULES:
         };
       }
 
+      // Compute full-song multi-minute arrangement (e.g. 2.5 to 4+ minutes)
+      const minMatch = userText.toLowerCase().match(/(\d+(?:\.\d+)?)\s*(?:min|minute)/);
+      const requestedMins =
+        typeof parsed.durationMinutes === 'number'
+          ? parsed.durationMinutes
+          : minMatch
+            ? parseFloat(minMatch[1])
+            : userText.toLowerCase().includes('longer') || userText.toLowerCase().includes('full song')
+              ? 3.0
+              : 2.5;
+      const targetMins = Math.max(1.0, Math.min(5.0, requestedMins));
+      const secPerBar = (60 / next.bpm) * 4;
+      const totalBars = Math.max(32, Math.round((targetMins * 60) / secPerBar / 4) * 4);
+      const introBars = 4;
+      const outroBars = 8;
+      const bridgeBars = 8;
+      const mainBars = Math.max(16, totalBars - introBars - outroBars - bridgeBars);
+      const part = Math.max(4, Math.floor(mainBars / 4 / 4) * 4);
+
       if (action === 'set_layer' && parsed.targetTrack && parsed.targetTrack in next.tracks) {
         const tId = parsed.targetTrack as TrackId;
         stashedTrack = tId;
@@ -400,40 +419,54 @@ CRITICAL RULES:
             }
           }
         });
-      } else if (action === 'combine_all') {
-        combinedAll = true;
-        const toEnable: TrackId[] =
-          stashedTracks.length > 0 ? stashedTracks : ['chords', 'drums', 'bass', 'melody'];
+        next.arrangement = [{ name: 'Layer Preview', bars: 16, tracks: [tId, ...stashedTracks] }];
+        next.durationSeconds = Math.round(16 * secPerBar);
+      } else {
+        if (action === 'combine_all') combinedAll = true;
+        const list: TrackId[] =
+          action === 'combine_all'
+            ? (stashedTracks.length > 0 ? stashedTracks : ['chords', 'drums', 'bass', 'melody'])
+            : Array.isArray(parsed.enableTracks)
+              ? parsed.enableTracks
+              : ['chords', 'drums', 'bass', 'melody'];
         (['chords', 'drums', 'bass', 'melody'] as TrackId[]).forEach((id) => {
           if (!next.tracks[id].locked) {
-            next.tracks[id].enabled = toEnable.includes(id) || id === 'chords' || id === 'drums' || id === 'bass';
-            next.tracks[id].muted = false;
-          }
-        });
-      } else {
-        const list: TrackId[] = Array.isArray(parsed.enableTracks)
-          ? parsed.enableTracks
-          : ['chords', 'drums', 'bass', 'melody'];
-        (['chords', 'drums', 'bass', 'melody'] as TrackId[]).forEach((id) => {
-          if (!next.tracks[id].locked && list.includes(id)) {
-            next.tracks[id].enabled = true;
+            next.tracks[id].enabled = list.includes(id) || id === 'chords' || id === 'drums' || id === 'bass';
             next.tracks[id].muted = false;
             next.tracks[id].variation = (next.tracks[id].variation + 1) % 3;
           }
         });
+        next.arrangement = [
+          { name: 'Intro', bars: introBars, tracks: ['chords'] },
+          { name: 'Verse 1', bars: part, tracks: ['chords', 'drums', 'bass'] },
+          { name: 'Hook 1', bars: part, tracks: ['chords', 'drums', 'bass', 'melody'] },
+          { name: 'Verse 2', bars: part, tracks: ['chords', 'drums', 'bass'] },
+          { name: 'Bridge', bars: bridgeBars, tracks: ['chords', 'melody'] },
+          { name: 'Final Hook', bars: part, tracks: ['chords', 'drums', 'bass', 'melody'] },
+          { name: 'Outro', bars: outroBars, tracks: ['chords', 'bass'] },
+        ];
+        const actualBars = next.arrangement.reduce((s, a) => s + a.bars, 0);
+        next.durationSeconds = Math.round(actualBars * secPerBar);
       }
     }
+
+    const durLabel = next.durationSeconds
+      ? `${Math.floor(next.durationSeconds / 60)}:${String(next.durationSeconds % 60).padStart(2, '0')}`
+      : '';
 
     return {
       updatedProject: next,
       reply: parsed.reply || raw,
-      actionBadges: Array.isArray(parsed.badges) && shouldUpdate ? ['Live AI', ...parsed.badges] : ['Live AI'],
+      actionBadges:
+        Array.isArray(parsed.badges) && shouldUpdate
+          ? ['Live AI', ...(durLabel ? [durLabel] : []), ...parsed.badges]
+          : ['Live AI'],
       approvalStage: shouldUpdate ? (currentStage ?? 'arranged') : (currentStage ?? undefined),
       autoPlay: shouldUpdate,
       stashedTrack,
       combinedAll,
       snapshotLabel: shouldUpdate
-        ? parsed.snapshotLabel || `${GENRE_BRAINS[next.genre].label} • ${next.bpm} BPM`
+        ? `${parsed.snapshotLabel || GENRE_BRAINS[next.genre].label}${durLabel ? ` (${durLabel})` : ''}`
         : undefined,
     };
   } catch (err: any) {

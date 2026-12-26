@@ -23,21 +23,25 @@ interface Props {
   productionProgress: { step: number; total: number; label: string } | null;
   activeMsgId: string | null;
   activeBar: number;
+  elapsedSec: number;
+  totalSec: number;
+  sectionName: string;
   stashedCount: number;
   onChangeMode: (mode: ProducerMode) => void;
   onSendMessage: (text: string) => void;
   onStepAction: (stage: StepStage, action: 'approve' | 'variation') => void;
   onPlaySnapshot: (msgId: string, snapshot: BeatProject) => void;
   onStopPlayback: () => void;
+  onSeekBar: (bar: number) => void;
   onAdjustSnapshotVolume: (snapshot: BeatProject, delta: number) => void;
   onOpenInStudio: (snapshot: BeatProject) => void;
 }
 
 const SUGGESTIONS = [
+  'Make a 3-minute sad Afrobeats song',
   'Make a sad low-pitch piano at 90 BPM',
   'Add smooth drums to match',
-  'Combine all saved layers',
-  'Help me write a chorus',
+  'Combine all saved layers into a full song',
 ];
 
 export const ProducerScreen: React.FC<Props> = ({
@@ -49,12 +53,16 @@ export const ProducerScreen: React.FC<Props> = ({
   productionProgress,
   activeMsgId,
   activeBar,
+  elapsedSec,
+  totalSec,
+  sectionName,
   stashedCount,
   onChangeMode,
   onSendMessage,
   onStepAction,
   onPlaySnapshot,
   onStopPlayback,
+  onSeekBar,
   onAdjustSnapshotVolume,
   onOpenInStudio,
 }) => {
@@ -222,19 +230,52 @@ export const ProducerScreen: React.FC<Props> = ({
                     </View>
                   </View>
 
-                  {/* 4-Bar Timeline Scrubber */}
-                  <View style={styles.barRow}>
-                    {[0, 1, 2, 3].map((b) => (
-                      <TouchableOpacity
-                        key={b}
-                        onPress={() => onPlaySnapshot(item.id, item.beatSnapshot!)}
-                        style={[
-                          styles.barSeg,
-                          isThisPlaying && activeBar === b && styles.barSegActive,
-                        ]}
-                      />
-                    ))}
-                  </View>
+                  {/* Full-Song Section Scrubber & Live Timer */}
+                  {(() => {
+                    const snapDur = item.beatSnapshot!.durationSeconds || 150;
+                    const fmt = (s: number) =>
+                      `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+                    const sections = item.beatSnapshot!.arrangement || [
+                      { name: 'Intro', bars: 4, tracks: ['chords'] },
+                      { name: 'Verse', bars: 16, tracks: ['chords', 'drums', 'bass'] },
+                      { name: 'Hook', bars: 16, tracks: ['chords', 'drums', 'bass', 'melody'] },
+                      { name: 'Outro', bars: 8, tracks: ['chords'] },
+                    ];
+                    let barOffset = 0;
+                    return (
+                      <View style={{ marginTop: 10 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 }}>
+                          <Text style={{ color: '#D2F865', fontSize: 10, fontWeight: '800' }}>
+                            {isThisPlaying ? sectionName.toUpperCase() : 'FULL ARRANGEMENT'}
+                          </Text>
+                          <Text style={{ color: '#94A3B8', fontSize: 10, fontWeight: '700' }}>
+                            {isThisPlaying ? fmt(elapsedSec) : '0:00'} / {fmt(isThisPlaying && totalSec > 0 ? totalSec : snapDur)}
+                          </Text>
+                        </View>
+                        <View style={styles.barRow}>
+                          {sections.map((sec, idx) => {
+                            const startBar = barOffset;
+                            barOffset += sec.bars;
+                            const isCurrentSec = isThisPlaying && sectionName === sec.name;
+                            return (
+                              <TouchableOpacity
+                                key={`${sec.name}-${idx}`}
+                                onPress={() => {
+                                  if (!isThisPlaying) onPlaySnapshot(item.id, item.beatSnapshot!);
+                                  onSeekBar(startBar);
+                                }}
+                                style={[
+                                  styles.barSeg,
+                                  { flex: Math.max(1, sec.bars / 4) },
+                                  isCurrentSec && styles.barSegActive,
+                                ]}
+                              />
+                            );
+                          })}
+                        </View>
+                      </View>
+                    );
+                  })()}
 
                   <TouchableOpacity
                     onPress={() => onOpenInStudio(item.beatSnapshot!)}

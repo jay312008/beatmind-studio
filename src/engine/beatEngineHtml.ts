@@ -197,12 +197,37 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
     osc.start(time); osc.stop(time + 0.25);
   }
 
+  function getArrangementInfo(absBar) {
+    if (!project || !Array.isArray(project.arrangement) || project.arrangement.length === 0) {
+      return { totalBars: 4, sectionName: 'LOOP', allowedTracks: null };
+    }
+    let totalBars = 0;
+    for (let i = 0; i < project.arrangement.length; i++) {
+      totalBars += project.arrangement[i].bars || 4;
+    }
+    const barMod = absBar % Math.max(1, totalBars);
+    let cursor = 0;
+    for (let i = 0; i < project.arrangement.length; i++) {
+      const sec = project.arrangement[i];
+      const len = sec.bars || 4;
+      if (barMod < cursor + len) {
+        return { totalBars, sectionName: sec.name || 'SECTION', allowedTracks: sec.tracks || null };
+      }
+      cursor += len;
+    }
+    return { totalBars, sectionName: 'OUTRO', allowedTracks: null };
+  }
+
   function tick() {
     if (!isPlaying || !project) return;
     ensureAudio();
     const now = ctx.currentTime + 0.02;
     const stepInBar = stepIndex % 16;
-    const barIndex = Math.floor(stepIndex / 16) % 4;
+    const absBar = Math.floor(stepIndex / 16);
+    const barIndex = absBar % 4;
+    const arrInfo = getArrangementInfo(absBar);
+    const totalSteps = arrInfo.totalBars * 16;
+
     const genre = project.genre || 'afrobeats';
     const rootOffset = NOTE_MAP[project.key] || 0;
     const scale = SCALES[project.scale || 'minor'];
@@ -214,9 +239,10 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
     const deg = Math.abs(Math.round(prog[barIndex] || 0)) % 7;
 
     const stepDur = (60 / (project.bpm || 104)) / 4;
+    const allow = (id) => !arrInfo.allowedTracks || arrInfo.allowedTracks.includes(id);
 
     // 1. Chords / Piano
-    if (isTrackAudible('chords')) {
+    if (isTrackAudible('chords') && allow('chords')) {
       const vol = project.tracks.chords.volume;
       const shouldHit = (cp && Array.isArray(cp.chordRhythm) && cp.chordRhythm.length === 16)
         ? !!cp.chordRhythm[stepInBar]
@@ -233,7 +259,7 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
     }
 
     // 2. Drums
-    if (isTrackAudible('drums')) {
+    if (isTrackAudible('drums') && allow('drums')) {
       const vol = project.tracks.drums.volume;
       const dList = DRUMS[genre] || DRUMS.afrobeats;
       const d = dList[(project.tracks.drums.variation || 0) % dList.length];
@@ -248,7 +274,7 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
     }
 
     // 3. Bass / Log Drum
-    if (isTrackAudible('bass')) {
+    if (isTrackAudible('bass') && allow('bass')) {
       const vol = project.tracks.bass.volume;
       const bassRoot = 36 + rootOffset + scale[deg % 7];
       const dList = DRUMS[genre] || DRUMS.afrobeats;
@@ -263,7 +289,7 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
     }
 
     // 4. Melody / Pluck
-    if (isTrackAudible('melody')) {
+    if (isTrackAudible('melody') && allow('melody')) {
       const vol = project.tracks.melody.volume;
       const melOct = (cp && typeof cp.melodyOctave === 'number') ? cp.melodyOctave : 0;
       if (cp && Array.isArray(cp.melodySteps) && cp.melodySteps.length === 16) {
@@ -283,11 +309,23 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
       }
     }
 
+    const elapsedSec = Math.floor(stepIndex * stepDur);
+    const totalSec = Math.floor(totalSteps * stepDur);
+
     if (window.ReactNativeWebView) {
-      window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'STEP', step: stepInBar, bar: barIndex }));
+      window.ReactNativeWebView.postMessage(JSON.stringify({
+        type: 'STEP',
+        step: stepInBar,
+        bar: barIndex,
+        absBar,
+        totalBars: arrInfo.totalBars,
+        sectionName: arrInfo.sectionName,
+        elapsedSec,
+        totalSec
+      }));
     }
 
-    stepIndex = (stepIndex + 1) % 64;
+    stepIndex = (stepIndex + 1) % totalSteps;
     const ms = Math.max(60, Math.round(stepDur * 1000));
     timer = setTimeout(tick, ms);
   }
@@ -309,6 +347,10 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
         isPlaying = false;
         if (timer) clearTimeout(timer);
         timer = null;
+      } else if (msg.type === 'SEEK') {
+        if (typeof msg.bar === 'number') {
+          stepIndex = Math.max(0, Math.floor(msg.bar) * 16);
+        }
       } else if (msg.type === 'TRIGGER_DRUM') {
         ensureAudio();
         const now = ctx.currentTime + 0.01;
