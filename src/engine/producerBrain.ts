@@ -273,10 +273,12 @@ export async function callLiveProducerLLM(
   }
 
   try {
-    const systemPrompt = `You are Kickwise, an expert AI music producer.
-Return ONLY valid JSON with this exact shape:
+    const systemPrompt = `You are Kickwise, a friendly, talented music producer chatting with an artist.
+You can have normal, natural conversations (brainstorming song ideas, writing lyrics, discussing vibes, giving vocal/arrangement advice) AND edit the beat whenever the artist asks.
+Always respond in valid JSON with this exact shape:
 {
-  "reply": "Short friendly producer response",
+  "reply": "Your natural, helpful, conversational reply as a real producer",
+  "updateBeat": true or false,
   "genre": "afrobeats|amapiano|makossa|bikutsi|rnb|trap|drill|boombap|gospel|lofi|dancehall|house",
   "bpm": 102,
   "key": "C|C#|D|D#|E|F|F#|G|G#|A|A#|B",
@@ -284,7 +286,7 @@ Return ONLY valid JSON with this exact shape:
   "enableTracks": ["chords", "drums", "bass", "melody"],
   "badges": ["Afrobeats", "102 BPM"]
 }
-Never modify locked tracks. Keep reply under 2 sentences.`;
+If the user is just chatting or asking for lyrics/advice, set "updateBeat": false and give a great conversational reply. Never modify locked tracks.`;
 
     const res = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
       method: 'POST',
@@ -294,13 +296,13 @@ Never modify locked tracks. Keep reply under 2 sentences.`;
       },
       body: JSON.stringify({
         model: selectedModel,
-        temperature: 0.4,
-        max_tokens: 300,
+        temperature: 0.65,
+        max_tokens: 450,
         messages: [
           { role: 'system', content: systemPrompt },
           {
             role: 'user',
-            content: `Current project: genre=${project.genre}, bpm=${project.bpm}, key=${project.key} ${project.scale}. User request: "${userText}"`,
+            content: `Current session: title="${project.title}", genre=${project.genre}, bpm=${project.bpm}, key=${project.key} ${project.scale}. Artist says: "${userText}"`,
           },
         ],
       }),
@@ -314,31 +316,44 @@ Never modify locked tracks. Keep reply under 2 sentences.`;
     const raw = data?.choices?.[0]?.message?.content || '';
     const jsonMatch = raw.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
+      if (raw.trim()) {
+        return {
+          updatedProject: project,
+          reply: raw.trim(),
+          actionBadges: ['Live AI'],
+          approvalStage: currentStage ?? undefined,
+          autoPlay: false,
+        };
+      }
       return processProducerMessage(userText, project, mode, currentStage);
     }
 
     const parsed = JSON.parse(jsonMatch[0]);
     const next = cloneProject(project);
-    if (parsed.genre && parsed.genre in GENRE_BRAINS) next.genre = parsed.genre;
-    if (typeof parsed.bpm === 'number') next.bpm = Math.max(65, Math.min(165, Math.round(parsed.bpm)));
-    if (parsed.key) next.key = parsed.key;
-    if (parsed.scale === 'minor' || parsed.scale === 'major') next.scale = parsed.scale;
+    const shouldUpdate = parsed.updateBeat !== false;
 
-    if (Array.isArray(parsed.enableTracks)) {
-      (['chords', 'drums', 'bass', 'melody'] as TrackId[]).forEach((id) => {
-        if (!next.tracks[id].locked && parsed.enableTracks.includes(id)) {
-          next.tracks[id].enabled = true;
-          next.tracks[id].variation = (next.tracks[id].variation + 1) % 3;
-        }
-      });
+    if (shouldUpdate) {
+      if (parsed.genre && parsed.genre in GENRE_BRAINS) next.genre = parsed.genre;
+      if (typeof parsed.bpm === 'number') next.bpm = Math.max(65, Math.min(165, Math.round(parsed.bpm)));
+      if (parsed.key) next.key = parsed.key;
+      if (parsed.scale === 'minor' || parsed.scale === 'major') next.scale = parsed.scale;
+
+      if (Array.isArray(parsed.enableTracks)) {
+        (['chords', 'drums', 'bass', 'melody'] as TrackId[]).forEach((id) => {
+          if (!next.tracks[id].locked && parsed.enableTracks.includes(id)) {
+            next.tracks[id].enabled = true;
+            next.tracks[id].variation = (next.tracks[id].variation + 1) % 3;
+          }
+        });
+      }
     }
 
     return {
       updatedProject: next,
-      reply: parsed.reply || 'Updated your song plan with Kickwise AI!',
-      actionBadges: Array.isArray(parsed.badges) ? ['Live AI', ...parsed.badges] : ['Live AI'],
-      approvalStage: currentStage ?? 'arranged',
-      autoPlay: true,
+      reply: parsed.reply || 'Got you! Let me know how you want to shape the track.',
+      actionBadges: Array.isArray(parsed.badges) && shouldUpdate ? ['Live AI', ...parsed.badges] : ['Live AI'],
+      approvalStage: shouldUpdate ? (currentStage ?? 'arranged') : (currentStage ?? undefined),
+      autoPlay: shouldUpdate,
     };
   } catch {
     return processProducerMessage(userText, project, mode, currentStage);

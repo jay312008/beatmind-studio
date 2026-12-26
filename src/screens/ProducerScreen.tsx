@@ -249,9 +249,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingTop: 10,
+    paddingBottom: 88,
     borderTopWidth: 1,
     borderTopColor: '#161C2C',
+    backgroundColor: '#090A0F',
   },
   input: {
     flex: 1,
