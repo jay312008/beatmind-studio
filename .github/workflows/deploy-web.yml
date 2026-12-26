@@ -34,7 +34,9 @@ jobs:
         run: npm ci
 
       - name: Export Expo Web
-        run: npx expo export --platform web
+        run: |
+          npx expo export --platform web
+          touch dist/.nojekyll
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
