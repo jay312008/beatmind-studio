@@ -11,7 +11,13 @@ import {
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { Audio } from 'expo-av';
+import {
+  AudioModule,
+  RecordingPresets,
+  setAudioModeAsync,
+  useAudioPlayer,
+  useAudioRecorder,
+} from 'expo-audio';
 import * as DocumentPicker from 'expo-document-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -56,54 +62,50 @@ function MainApp() {
   ]);
 
   const beatEngineRef = useRef<BeatEngineHandle>(null);
-  const recordingRef = useRef<Audio.Recording | null>(null);
-  const vocalSoundRef = useRef<Audio.Sound | null>(null);
   const listRef = useRef<FlatList<ChatMessage>>(null);
+
+  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const vocalPlayer = useAudioPlayer(project.vocal.uri ? { uri: project.vocal.uri } : null);
 
   useEffect(() => {
     beatEngineRef.current?.updateProject(project);
   }, [project]);
 
   useEffect(() => {
-    return () => {
-      vocalSoundRef.current?.unloadAsync();
-      recordingRef.current?.stopAndUnloadAsync();
-    };
-  }, []);
+    if (vocalPlayer) {
+      vocalPlayer.loop = true;
+      vocalPlayer.volume = project.vocal.muted ? 0 : project.vocal.volume;
+    }
+  }, [vocalPlayer, project.vocal.muted, project.vocal.volume]);
 
   const stopPlayback = async () => {
     beatEngineRef.current?.stop();
-    if (vocalSoundRef.current) {
-      try {
-        await vocalSoundRef.current.stopAsync();
-      } catch {
-        // ignore
-      }
+    try {
+      vocalPlayer?.pause();
+      vocalPlayer?.seekTo(0);
+    } catch {
+      // ignore
     }
     setIsPlaying(false);
   };
 
   const startPlayback = async (targetProject: BeatProject = project) => {
     try {
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: false,
-        playsInSilentModeIOS: true,
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
       });
 
       beatEngineRef.current?.play(targetProject);
       setIsPlaying(true);
 
-      if (targetProject.vocal.uri && !targetProject.vocal.muted) {
-        if (vocalSoundRef.current) {
-          await vocalSoundRef.current.unloadAsync();
-        }
-        const { sound } = await Audio.Sound.createAsync(
-          { uri: targetProject.vocal.uri },
-          { shouldPlay: true, isLooping: true, volume: targetProject.vocal.volume }
-        );
-        vocalSoundRef.current = sound;
+      if (targetProject.vocal.uri && !targetProject.vocal.muted && vocalPlayer) {
+        vocalPlayer.volume = targetProject.vocal.volume;
+        vocalPlayer.loop = true;
+        vocalPlayer.seekTo(0);
+        vocalPlayer.play();
       }
-    } catch (err) {
+    } catch {
       Alert.alert('Playback Error', 'Could not start audio playback.');
     }
   };
@@ -119,30 +121,24 @@ function MainApp() {
   const toggleRecordVocal = async () => {
     if (isRecording) {
       try {
-        const rec = recordingRef.current;
-        if (rec) {
-          await rec.stopAndUnloadAsync();
-          const uri = rec.getURI();
-          const status = await rec.getStatusAsync();
-          recordingRef.current = null;
-          setIsRecording(false);
+        await audioRecorder.stop();
+        const uri = audioRecorder.uri;
+        setIsRecording(false);
 
-          if (uri) {
-            const updated: BeatProject = {
-              ...project,
-              vocal: {
-                ...project.vocal,
-                uri,
-                name: 'My Freestyle Vocal',
-                durationMs: status.durationMillis || 0,
-              },
-            };
-            setProject(updated);
-            pushProducerMessage(
-              "Got your vocal! Noise cleanup is on and your real voice is locked in. Tell me what beat to build around it (e.g. 'Make an Afrobeats beat')—or switch between Quick and Step-by-Step mode at the top.",
-              ['Vocal Recorded', 'Cleanup ON']
-            );
-          }
+        if (uri) {
+          const updated: BeatProject = {
+            ...project,
+            vocal: {
+              ...project.vocal,
+              uri,
+              name: 'My Freestyle Vocal',
+            },
+          };
+          setProject(updated);
+          pushProducerMessage(
+            "Got your vocal! Noise cleanup is on and your real voice is locked in. Tell me what beat to build around it (e.g. 'Make an Afrobeats beat')—or switch between Quick and Step-by-Step mode at the top.",
+            ['Vocal Recorded', 'Cleanup ON']
+          );
         }
       } catch {
         setIsRecording(false);
@@ -152,19 +148,17 @@ function MainApp() {
 
     try {
       await stopPlayback();
-      const perm = await Audio.requestPermissionsAsync();
-      if (!perm.granted) {
+      const status = await AudioModule.requestRecordingPermissionsAsync();
+      if (!status.granted) {
         Alert.alert('Microphone Permission', 'Please allow microphone access to sing in the app.');
         return;
       }
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
       });
-      const { recording } = await Audio.Recording.createAsync(
-        Audio.RecordingOptionsPresets.HIGH_QUALITY
-      );
-      recordingRef.current = recording;
+      await audioRecorder.prepareToRecordAsync();
+      audioRecorder.record();
       setIsRecording(true);
     } catch {
       Alert.alert('Recording Error', 'Could not start recording.');
