@@ -1,5 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  Alert,
+  Image,
+  Modal,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
   AudioModule,
@@ -25,6 +35,7 @@ import {
 import { BeatEngineHandle, HiddenBeatEngine } from './src/components/HiddenBeatEngine';
 import {
   advanceStepByStep,
+  callLiveProducerLLM,
   GENRE_BRAINS,
   processProducerMessage,
 } from './src/engine/producerBrain';
@@ -97,6 +108,22 @@ function MainApp() {
   const [isRecording, setIsRecording] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
   const [activeBar, setActiveBar] = useState(0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [apiKey, setApiKey] = useState<string>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      return window.localStorage.getItem('kickwise_nvapi_key') || '';
+    }
+    return '';
+  });
+
+  const saveApiKey = (val: string) => {
+    const trimmed = val.trim();
+    setApiKey(trimmed);
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.localStorage.setItem('kickwise_nvapi_key', trimmed);
+    }
+    setSettingsOpen(false);
+  };
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -234,7 +261,7 @@ function MainApp() {
     }
   };
 
-  const handleGenerateBeat = (prompt: string, genre: Genre) => {
+  const handleGenerateBeat = async (prompt: string, genre: Genre) => {
     const brain = GENRE_BRAINS[genre];
     const base: BeatProject = {
       ...project,
@@ -245,19 +272,19 @@ function MainApp() {
       scale: brain.scale,
       coverColor: brain.color,
     };
-    const res = processProducerMessage(prompt, base, 'quick', null);
+    const res = await callLiveProducerLLM(prompt, base, 'quick', null, apiKey);
     setProject(res.updatedProject);
     pushProducerMessage(res.reply, res.actionBadges, res.approvalStage);
     setActiveTab('studio');
     startPlayback(res.updatedProject);
   };
 
-  const handleSendMessage = (text: string) => {
+  const handleSendMessage = async (text: string) => {
     setMessages((prev) => [
       ...prev,
       { id: `${Date.now()}-u`, role: 'user', text, timestamp: Date.now() },
     ]);
-    const result = processProducerMessage(text, project, mode, currentStage);
+    const result = await callLiveProducerLLM(text, project, mode, currentStage, apiKey);
     setProject(result.updatedProject);
     if (result.approvalStage) setCurrentStage(result.approvalStage);
     pushProducerMessage(result.reply, result.actionBadges, result.approvalStage);
@@ -342,6 +369,16 @@ function MainApp() {
 
         <View style={styles.transport}>
           <TouchableOpacity
+            onPress={() => setSettingsOpen(true)}
+            style={styles.gearBtn}
+          >
+            <Ionicons
+              name="key-outline"
+              size={16}
+              color={apiKey ? '#D2F865' : '#94A3B8'}
+            />
+          </TouchableOpacity>
+          <TouchableOpacity
             onPress={() => setActiveTab('vocals')}
             style={[styles.iconBtn, isRecording && styles.recOn]}
           >
@@ -359,6 +396,40 @@ function MainApp() {
           </TouchableOpacity>
         </View>
       </View>
+
+      {/* Secure On-Device AI API Key Modal */}
+      <Modal visible={settingsOpen} transparent animationType="fade">
+        <View style={styles.keyBackdrop}>
+          <View style={styles.keyCard}>
+            <Text style={styles.keyTitle}>Kickwise AI Key (NVIDIA NIM)</Text>
+            <Text style={styles.keySub}>
+              Stored locally on your device only—never committed to GitHub.
+            </Text>
+            <TextInput
+              value={apiKey}
+              onChangeText={setApiKey}
+              placeholder="Paste nvapi-... key here"
+              placeholderTextColor="#64748B"
+              secureTextEntry
+              style={styles.keyInput}
+            />
+            <View style={styles.keyBtns}>
+              <TouchableOpacity
+                onPress={() => setSettingsOpen(false)}
+                style={styles.keyCancel}
+              >
+                <Text style={styles.keyCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => saveApiKey(apiKey)}
+                style={styles.keySave}
+              >
+                <Text style={styles.keySaveText}>Save Key</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Active Screen */}
       <View style={styles.body}>
@@ -528,4 +599,55 @@ const styles = StyleSheet.create({
     flex: 1.5,
   },
   tabLabelActive: { color: '#090A0F', fontSize: 11, fontWeight: '900' },
+  gearBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: '#12141D',
+    borderWidth: 1,
+    borderColor: '#222638',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  keyBackdrop: {
+    flex: 1,
+    backgroundColor: '#000000BB',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  keyCard: {
+    backgroundColor: '#12141D',
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#222638',
+  },
+  keyTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+  keySub: { color: '#94A3B8', fontSize: 12, marginTop: 4, marginBottom: 14 },
+  keyInput: {
+    backgroundColor: '#090A0F',
+    color: '#FFFFFF',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#222638',
+    marginBottom: 14,
+  },
+  keyBtns: { flexDirection: 'row', gap: 10 },
+  keyCancel: {
+    flex: 1,
+    paddingVertical: 11,
+    borderRadius: 12,
+    backgroundColor: '#1E2233',
+    alignItems: 'center',
+  },
+  keyCancelText: { color: '#CBD5E1', fontWeight: '700' },
+  keySave: {
+    flex: 1,
+    paddingVertical: 11,
+    borderRadius: 12,
+    backgroundColor: '#D2F865',
+    alignItems: 'center',
+  },
+  keySaveText: { color: '#090A0F', fontWeight: '900' },
 });

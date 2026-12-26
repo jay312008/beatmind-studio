@@ -244,3 +244,88 @@ export function processProducerMessage(
     autoPlay: badges.length > 0,
   };
 }
+
+export async function callLiveProducerLLM(
+  userText: string,
+  project: BeatProject,
+  mode: ProducerMode,
+  currentStage: StepStage | null,
+  apiKey: string
+): Promise<ProducerResult> {
+  const trimmedKey = apiKey.trim();
+  if (!trimmedKey) {
+    return processProducerMessage(userText, project, mode, currentStage);
+  }
+
+  try {
+    const systemPrompt = `You are Kickwise, an expert AI music producer.
+Return ONLY valid JSON with this exact shape:
+{
+  "reply": "Short friendly producer response",
+  "genre": "afrobeats|amapiano|makossa|bikutsi|rnb|trap|drill|boombap|gospel|lofi|dancehall|house",
+  "bpm": 102,
+  "key": "C|C#|D|D#|E|F|F#|G|G#|A|A#|B",
+  "scale": "minor|major",
+  "enableTracks": ["chords", "drums", "bass", "melody"],
+  "badges": ["Afrobeats", "102 BPM"]
+}
+Never modify locked tracks. Keep reply under 2 sentences.`;
+
+    const res = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${trimmedKey}`,
+      },
+      body: JSON.stringify({
+        model: 'meta/llama-3.1-70b-instruct',
+        temperature: 0.4,
+        max_tokens: 300,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          {
+            role: 'user',
+            content: `Current project: genre=${project.genre}, bpm=${project.bpm}, key=${project.key} ${project.scale}. User request: "${userText}"`,
+          },
+        ],
+      }),
+    });
+
+    if (!res.ok) {
+      return processProducerMessage(userText, project, mode, currentStage);
+    }
+
+    const data = await res.json();
+    const raw = data?.choices?.[0]?.message?.content || '';
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) {
+      return processProducerMessage(userText, project, mode, currentStage);
+    }
+
+    const parsed = JSON.parse(jsonMatch[0]);
+    const next = cloneProject(project);
+    if (parsed.genre && parsed.genre in GENRE_BRAINS) next.genre = parsed.genre;
+    if (typeof parsed.bpm === 'number') next.bpm = Math.max(65, Math.min(165, Math.round(parsed.bpm)));
+    if (parsed.key) next.key = parsed.key;
+    if (parsed.scale === 'minor' || parsed.scale === 'major') next.scale = parsed.scale;
+
+    if (Array.isArray(parsed.enableTracks)) {
+      (['chords', 'drums', 'bass', 'melody'] as TrackId[]).forEach((id) => {
+        if (!next.tracks[id].locked && parsed.enableTracks.includes(id)) {
+          next.tracks[id].enabled = true;
+          next.tracks[id].variation = (next.tracks[id].variation + 1) % 3;
+        }
+      });
+    }
+
+    return {
+      updatedProject: next,
+      reply: parsed.reply || 'Updated your song plan with Kickwise AI!',
+      actionBadges: Array.isArray(parsed.badges) ? ['Live AI', ...parsed.badges] : ['Live AI'],
+      approvalStage: currentStage ?? 'arranged',
+      autoPlay: true,
+    };
+  } catch {
+    return processProducerMessage(userText, project, mode, currentStage);
+  }
+}
