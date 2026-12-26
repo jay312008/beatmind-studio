@@ -287,6 +287,18 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
         isPlaying = false;
         if (timer) clearTimeout(timer);
         timer = null;
+      } else if (msg.type === 'TRIGGER_DRUM') {
+        ensureAudio();
+        const now = ctx.currentTime + 0.01;
+        if (msg.drum === 'kick') playKick(now, 0.95);
+        else if (msg.drum === 'rim') playRim(now, 0.9);
+        else if (msg.drum === 'hat') playHat(now, 0.85);
+        else if (msg.drum === 'shaker') playShaker(now, 0.9, true);
+        else if (msg.drum === 'log') playLogDrum(now, 48, 0.95);
+      } else if (msg.type === 'TRIGGER_NOTE') {
+        ensureAudio();
+        const now = ctx.currentTime + 0.01;
+        playChord(now, [msg.midi], 0.45, 0.9);
       }
     } catch (e) {}
   }

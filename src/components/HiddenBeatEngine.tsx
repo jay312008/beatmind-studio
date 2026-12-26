@@ -8,6 +8,8 @@ export interface BeatEngineHandle {
   play: (project: BeatProject) => void;
   stop: () => void;
   updateProject: (project: BeatProject) => void;
+  triggerDrum: (drum: 'kick' | 'rim' | 'hat' | 'shaker' | 'log') => void;
+  triggerNote: (midi: number) => void;
 }
 
 interface Props {
@@ -28,6 +30,8 @@ export const HiddenBeatEngine = forwardRef<BeatEngineHandle, Props>(({ onStep },
     play: (project) => send({ type: 'PLAY', project }),
     stop: () => send({ type: 'STOP' }),
     updateProject: (project) => send({ type: 'UPDATE_PROJECT', project }),
+    triggerDrum: (drum) => send({ type: 'TRIGGER_DRUM', drum }),
+    triggerNote: (midi) => send({ type: 'TRIGGER_NOTE', midi }),
   }));
 
   const handleMessage = (event: WebViewMessageEvent) => {

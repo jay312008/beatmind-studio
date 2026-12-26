@@ -288,6 +288,8 @@ function MainApp() {
             onChangeProject={setProject}
             onTogglePlay={togglePlay}
             onOpenProducer={() => setActiveTab('producer')}
+            onTriggerDrum={(d) => beatEngineRef.current?.triggerDrum(d)}
+            onTriggerNote={(m) => beatEngineRef.current?.triggerNote(m)}
           />
         )}
         {activeTab === 'producer' && (
@@ -314,27 +316,27 @@ function MainApp() {
         )}
       </View>
 
-      {/* Bottom Tab Bar */}
-      <View style={styles.tabBar}>
-        {TABS.map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              onPress={() => setActiveTab(tab.id)}
-              style={styles.tabItem}
-            >
-              <Ionicons
-                name={tab.icon}
-                size={21}
-                color={active ? '#8B5CF6' : '#64748B'}
-              />
-              <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+      {/* Floating Pill Bottom Nav Bar (Reference Image 4 inspired) */}
+      <View style={styles.floatingNavWrap} pointerEvents="box-none">
+        <View style={styles.tabBar}>
+          {TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <TouchableOpacity
+                key={tab.id}
+                onPress={() => setActiveTab(tab.id)}
+                style={[styles.tabItem, active && styles.tabItemActive]}
+              >
+                <Ionicons
+                  name={tab.icon}
+                  size={20}
+                  color={active ? '#090A0F' : '#94A3B8'}
+                />
+                {active && <Text style={styles.tabLabelActive}>{tab.label}</Text>}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -349,7 +351,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#07090F' },
+  container: { flex: 1, backgroundColor: '#090A0F' },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -368,11 +370,11 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: '#251520',
     borderWidth: 1,
-    borderColor: '#F43F5E',
+    borderColor: '#FF4D6D',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  recMiniOn: { backgroundColor: '#F43F5E' },
+  recMiniOn: { backgroundColor: '#FF4D6D' },
   playPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -380,20 +382,41 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     height: 36,
     borderRadius: 12,
-    backgroundColor: '#8B5CF6',
+    backgroundColor: '#D2F865',
   },
-  playPillOn: { backgroundColor: '#10B981' },
-  playPillText: { color: '#fff', fontSize: 13, fontWeight: '800' },
+  playPillOn: { backgroundColor: '#FF4D6D' },
+  playPillText: { color: '#090A0F', fontSize: 13, fontWeight: '900' },
   body: { flex: 1 },
+  floatingNavWrap: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 14,
+    alignItems: 'center',
+  },
   tabBar: {
     flexDirection: 'row',
-    borderTopWidth: 1,
-    borderTopColor: '#161C2C',
-    backgroundColor: '#0B0E17',
-    paddingTop: 8,
-    paddingBottom: 8,
+    backgroundColor: '#151824EE',
+    borderRadius: 999,
+    padding: 6,
+    borderWidth: 1,
+    borderColor: '#272C40',
+    width: '100%',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
-  tabItem: { flex: 1, alignItems: 'center', gap: 3 },
-  tabLabel: { color: '#64748B', fontSize: 10, fontWeight: '700' },
-  tabLabelActive: { color: '#A78BFA' },
+  tabItem: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 999,
+  },
+  tabItemActive: {
+    backgroundColor: '#D2F865',
+    flex: 1.35,
+  },
+  tabLabelActive: { color: '#090A0F', fontSize: 12, fontWeight: '900' },
 });

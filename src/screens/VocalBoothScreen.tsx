@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BeatProject } from '../types/studio';
@@ -11,12 +11,14 @@ interface Props {
   onChangeProject: (project: BeatProject) => void;
 }
 
-const TUNE_LEVELS = [
-  { label: 'Off', value: 0 },
-  { label: 'Subtle 25%', value: 25 },
-  { label: 'Smooth 50%', value: 50 },
-  { label: 'Studio 75%', value: 75 },
+const FX_PRESETS = [
+  { id: 'clean', name: 'Clean Studio', desc: 'Natural voice + noise gate', tune: 25, color: '#D2F865' },
+  { id: 'space', name: 'Deep Space', desc: 'Lush vocal air & warmth', tune: 40, color: '#9D4EDD' },
+  { id: 'afro', name: 'Afro Crisp', desc: 'Bright vocal pocket', tune: 50, color: '#00C2FF' },
+  { id: 'raw', name: 'Raw Dry', desc: 'Zero pitch correction', tune: 0, color: '#FF4D6D' },
 ];
+
+const WAVE_BARS = [14, 28, 42, 20, 54, 34, 64, 26, 48, 70, 38, 52, 24, 60, 30, 44, 18, 36, 22, 16];
 
 export const VocalBoothScreen: React.FC<Props> = ({
   project,
@@ -25,223 +27,205 @@ export const VocalBoothScreen: React.FC<Props> = ({
   onUploadVocal,
   onChangeProject,
 }) => {
+  const [selectedPreset, setSelectedPreset] = useState('clean');
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Main Record Booth Card */}
-      <View style={styles.boothCard}>
-        <Text style={styles.eyebrow}>VOCAL BOOTH • IDENTITY PROTECTED</Text>
-        <Text style={styles.heading}>
-          {isRecording ? 'Recording Your Voice...' : 'Sing Your Freestyle'}
-        </Text>
-        <Text style={styles.sub}>
-          Your real voice stays untouched. Record here or import a vocal from BandLab, then let
-          the AI Producer build the beat around you.
-        </Text>
-
-        <TouchableOpacity
-          onPress={onToggleRecord}
-          style={[styles.recordOrb, isRecording && styles.recordOrbActive]}
-        >
-          <Ionicons name={isRecording ? 'stop' : 'mic'} size={36} color="#fff" />
-        </TouchableOpacity>
-        <Text style={styles.orbHint}>
-          {isRecording ? 'Tap to finish recording' : 'Tap to start singing'}
-        </Text>
-
-        <TouchableOpacity onPress={onUploadVocal} style={styles.uploadCard}>
-          <Ionicons name="cloud-upload-outline" size={20} color="#A78BFA" />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.uploadTitle}>Import Vocal from BandLab / Files</Text>
-            <Text style={styles.uploadSub}>Supports WAV, MP3, M4A audio files</Text>
+      {/* BandLab-inspired Live Waveform Stage */}
+      <View style={styles.waveStage}>
+        <View style={styles.stageTop}>
+          <View>
+            <Text style={styles.stageLabel}>VOICE TRACK</Text>
+            <Text style={styles.stageTitle}>
+              {project.vocal.name || 'Ready to Record'}
+            </Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color="#64748B" />
-        </TouchableOpacity>
-      </View>
-
-      {/* Active Vocal Status */}
-      <Text style={styles.sectionTitle}>ACTIVE VOCAL TAKE</Text>
-      <View style={styles.card}>
-        <View style={styles.rowBetween}>
-          <View style={styles.vocalLeft}>
-            <View style={styles.vocalBadge}>
-              <Ionicons name="musical-note" size={18} color="#F43F5E" />
-            </View>
-            <View>
-              <Text style={styles.cardTitle}>
-                {project.vocal.name || 'No vocal loaded yet'}
-              </Text>
-              <Text style={styles.cardSub}>
-                {project.vocal.uri ? 'Ready to mix over your beat' : 'Record or upload above'}
-              </Text>
-            </View>
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>
+              {project.key} {project.scale.toUpperCase()}
+            </Text>
           </View>
-          {project.vocal.uri && (
-            <TouchableOpacity
-              onPress={() =>
-                onChangeProject({
-                  ...project,
-                  vocal: { ...project.vocal, muted: !project.vocal.muted },
-                })
-              }
-              style={[styles.mutePill, project.vocal.muted && styles.mutePillOn]}
-            >
-              <Text style={styles.mutePillText}>
-                {project.vocal.muted ? 'Muted' : 'Active'}
-              </Text>
-            </TouchableOpacity>
-          )}
         </View>
-      </View>
 
-      {/* Vocal FX Rack */}
-      <Text style={styles.sectionTitle}>VOCAL CLEANUP & PITCH POLISH</Text>
-      <View style={styles.card}>
-        <View style={styles.rowBetween}>
-          <View style={{ flex: 1, paddingRight: 12 }}>
-            <Text style={styles.cardTitle}>Background Noise Cleanup</Text>
-            <Text style={styles.cardSub}>Removes room hiss while keeping your natural tone</Text>
-          </View>
-          <Switch
-            value={project.vocal.noiseCleanup}
-            onValueChange={(v) =>
+        <View style={styles.waveform}>
+          {WAVE_BARS.map((h, i) => (
+            <View
+              key={i}
+              style={[
+                styles.waveBar,
+                {
+                  height: isRecording ? Math.min(76, h + (i % 3) * 10) : h,
+                  backgroundColor: isRecording ? '#FF4D6D' : '#9D4EDD',
+                },
+              ]}
+            />
+          ))}
+        </View>
+
+        {/* Centered BandLab-style Red Record Transport */}
+        <View style={styles.transportRow}>
+          <TouchableOpacity onPress={onUploadVocal} style={styles.sideBtn}>
+            <Ionicons name="cloud-upload-outline" size={20} color="#CBD5E1" />
+            <Text style={styles.sideBtnText}>BandLab</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={onToggleRecord}
+            style={[styles.recOrb, isRecording && styles.recOrbActive]}
+          >
+            <View style={[styles.recInner, isRecording && styles.recSquare]} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() =>
               onChangeProject({
                 ...project,
-                vocal: { ...project.vocal, noiseCleanup: v },
+                vocal: { ...project.vocal, muted: !project.vocal.muted },
               })
             }
-            trackColor={{ false: '#262F45', true: '#8B5CF6' }}
-          />
+            style={styles.sideBtn}
+          >
+            <Ionicons
+              name={project.vocal.muted ? 'volume-mute' : 'volume-high'}
+              size={20}
+              color={project.vocal.muted ? '#FF4D6D' : '#D2F865'}
+            />
+            <Text style={styles.sideBtnText}>{project.vocal.muted ? 'Muted' : 'Monitor'}</Text>
+          </TouchableOpacity>
         </View>
+      </View>
 
-        <View style={styles.divider} />
+      {/* AutoPitch™ / FX Presets (BandLab Image 9 inspired) */}
+      <Text style={styles.sectionTitle}>AUTOPITCH™ & VOCAL FX</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.presetRow}
+      >
+        {FX_PRESETS.map((p) => {
+          const active = selectedPreset === p.id;
+          return (
+            <TouchableOpacity
+              key={p.id}
+              onPress={() => {
+                setSelectedPreset(p.id);
+                onChangeProject({
+                  ...project,
+                  vocal: { ...project.vocal, autoTuneAmount: p.tune, noiseCleanup: true },
+                });
+              }}
+              style={[styles.presetCard, active && { borderColor: '#FFFFFF' }]}
+            >
+              <View style={[styles.presetDot, { backgroundColor: p.color }]} />
+              <Text style={styles.presetName}>{p.name}</Text>
+              <Text style={styles.presetDesc}>{p.desc}</Text>
+              <Text style={[styles.presetTune, { color: p.color }]}>Tune {p.tune}%</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
 
-        <Text style={styles.cardTitle}>Subtle Pitch Polish (AutoTune)</Text>
-        <Text style={styles.cardSub}>
-          Locks gently to {project.key} {project.scale} without robotic distortion
-        </Text>
-        <View style={styles.tuneRow}>
-          {TUNE_LEVELS.map((lvl) => {
-            const active = project.vocal.autoTuneAmount === lvl.value;
-            return (
-              <TouchableOpacity
-                key={lvl.value}
-                onPress={() =>
-                  onChangeProject({
-                    ...project,
-                    vocal: { ...project.vocal, autoTuneAmount: lvl.value },
-                  })
-                }
-                style={[styles.tunePill, active && styles.tunePillActive]}
-              >
-                <Text style={[styles.tuneText, active && styles.tuneTextActive]}>{lvl.label}</Text>
-              </TouchableOpacity>
-            );
-          })}
+      {/* Cleanup Toggle */}
+      <View style={styles.cleanCard}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.cleanTitle}>Background Noise Cleanup</Text>
+          <Text style={styles.cleanSub}>
+            Removes room noise while keeping 100% of your natural voice
+          </Text>
         </View>
+        <Switch
+          value={project.vocal.noiseCleanup}
+          onValueChange={(v) =>
+            onChangeProject({
+              ...project,
+              vocal: { ...project.vocal, noiseCleanup: v },
+            })
+          }
+          trackColor={{ false: '#23283A', true: '#D2F865' }}
+        />
       </View>
     </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#07090F' },
-  content: { padding: 16, paddingBottom: 32 },
-  boothCard: {
-    backgroundColor: '#111521',
-    borderRadius: 22,
-    padding: 20,
-    alignItems: 'center',
+  container: { flex: 1, backgroundColor: '#090A0F' },
+  content: { padding: 14, paddingBottom: 110 },
+  waveStage: {
+    backgroundColor: '#11131C',
+    borderRadius: 24,
+    padding: 18,
     borderWidth: 1,
-    borderColor: '#1F263B',
+    borderColor: '#1E2233',
     marginBottom: 18,
   },
-  eyebrow: { color: '#F43F5E', fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
-  heading: { color: '#F8FAFC', fontSize: 22, fontWeight: '800', marginTop: 6 },
-  sub: {
-    color: '#94A3B8',
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 19,
-    marginTop: 6,
-    marginBottom: 20,
+  stageTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  stageLabel: { color: '#FF4D6D', fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
+  stageTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '800', marginTop: 2 },
+  badge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#1B1F2E',
   },
-  recordOrb: {
-    width: 86,
-    height: 86,
-    borderRadius: 43,
-    backgroundColor: '#F43F5E',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 6,
-    borderColor: '#F43F5E44',
-  },
-  recordOrbActive: {
-    backgroundColor: '#EF4444',
-    borderColor: '#FCA5A5',
-  },
-  orbHint: { color: '#CBD5E1', fontSize: 12, fontWeight: '600', marginTop: 10, marginBottom: 18 },
-  uploadCard: {
-    width: '100%',
+  badgeText: { color: '#D2F865', fontSize: 10, fontWeight: '800' },
+  waveform: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    backgroundColor: '#0A0D16',
-    padding: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#1E2538',
+    justifyContent: 'space-between',
+    height: 92,
+    marginVertical: 20,
+    paddingHorizontal: 6,
   },
-  uploadTitle: { color: '#F8FAFC', fontSize: 13, fontWeight: '700' },
-  uploadSub: { color: '#64748B', fontSize: 11, marginTop: 2 },
+  waveBar: { width: 5, borderRadius: 3 },
+  transportRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+  },
+  sideBtn: { alignItems: 'center', gap: 4, width: 68 },
+  sideBtnText: { color: '#94A3B8', fontSize: 11, fontWeight: '700' },
+  recOrb: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    borderWidth: 4,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recOrbActive: { borderColor: '#FF4D6D' },
+  recInner: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#FF4D6D' },
+  recSquare: { width: 24, height: 24, borderRadius: 6 },
   sectionTitle: {
     color: '#64748B',
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 1,
-    marginBottom: 8,
-    marginTop: 6,
+    marginBottom: 10,
   },
-  card: {
-    backgroundColor: '#111521',
+  presetRow: { gap: 10, paddingBottom: 14 },
+  presetCard: {
+    width: 132,
+    backgroundColor: '#11131C',
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1.5,
+    borderColor: '#1E2233',
+  },
+  presetDot: { width: 10, height: 10, borderRadius: 5, marginBottom: 10 },
+  presetName: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+  presetDesc: { color: '#94A3B8', fontSize: 11, marginTop: 3, lineHeight: 15 },
+  presetTune: { fontSize: 11, fontWeight: '800', marginTop: 10 },
+  cleanCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#11131C',
     borderRadius: 18,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#1F263B',
-    marginBottom: 14,
+    borderColor: '#1E2233',
   },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  vocalLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
-  vocalBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: '#F43F5E22',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardTitle: { color: '#F8FAFC', fontSize: 14, fontWeight: '700' },
-  cardSub: { color: '#94A3B8', fontSize: 12, marginTop: 2 },
-  mutePill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: '#10B98122',
-    borderWidth: 1,
-    borderColor: '#10B981',
-  },
-  mutePillOn: { backgroundColor: '#F43F5E22', borderColor: '#F43F5E' },
-  mutePillText: { color: '#fff', fontSize: 11, fontWeight: '700' },
-  divider: { height: 1, backgroundColor: '#1F263B', marginVertical: 14 },
-  tuneRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
-  tunePill: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: '#0A0D16',
-    borderWidth: 1,
-    borderColor: '#1E2538',
-  },
-  tunePillActive: { backgroundColor: '#8B5CF6', borderColor: '#8B5CF6' },
-  tuneText: { color: '#94A3B8', fontSize: 12, fontWeight: '700' },
-  tuneTextActive: { color: '#fff' },
+  cleanTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  cleanSub: { color: '#94A3B8', fontSize: 12, marginTop: 2 },
 });
