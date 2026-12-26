@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
   AudioModule,
@@ -13,41 +13,84 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import {
+  Album,
   BeatProject,
   ChatMessage,
   Genre,
   INITIAL_PROJECT,
-  MusicalKey,
-  MusicalScale,
   ProducerMode,
+  SavedSong,
   StepStage,
 } from './src/types/studio';
 import { BeatEngineHandle, HiddenBeatEngine } from './src/components/HiddenBeatEngine';
-import { advanceStepByStep, processProducerMessage } from './src/engine/producerBrain';
+import {
+  advanceStepByStep,
+  GENRE_BRAINS,
+  processProducerMessage,
+} from './src/engine/producerBrain';
+import { CreateScreen } from './src/screens/CreateScreen';
 import { StudioScreen } from './src/screens/StudioScreen';
 import { ProducerScreen } from './src/screens/ProducerScreen';
 import { VocalBoothScreen } from './src/screens/VocalBoothScreen';
-import { ProjectsScreen } from './src/screens/ProjectsScreen';
+import { LibraryScreen } from './src/screens/LibraryScreen';
 
-type TabId = 'studio' | 'producer' | 'vocals' | 'packs';
+type TabId = 'create' | 'studio' | 'producer' | 'vocals' | 'library';
 
 const TABS: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: 'create', label: 'Create', icon: 'add-circle' },
   { id: 'studio', label: 'Studio', icon: 'grid' },
-  { id: 'producer', label: 'Producer', icon: 'sparkles' },
+  { id: 'producer', label: 'AI', icon: 'sparkles' },
   { id: 'vocals', label: 'Vocals', icon: 'mic' },
-  { id: 'packs', label: 'Packs', icon: 'albums' },
+  { id: 'library', label: 'Library', icon: 'albums' },
+];
+
+const INITIAL_ALBUMS: Album[] = [
+  { id: 'alb-1', title: 'Lagos Nights EP', coverColor: '#9D4EDD', coverAccent: '#D2F865', createdAt: Date.now() },
+  { id: 'alb-2', title: 'Yaoundé Bounce', coverColor: '#F59E0B', coverAccent: '#FF4D6D', createdAt: Date.now() },
+];
+
+const INITIAL_SONGS: SavedSong[] = [
+  {
+    id: 'song-1',
+    title: 'Sad Afrobeats Love Song',
+    artist: 'You',
+    albumId: 'alb-1',
+    genre: 'afrobeats',
+    bpm: 102,
+    key: 'C',
+    scale: 'minor',
+    coverColor: '#9D4EDD',
+    coverAccent: '#D2F865',
+    durationSec: 135,
+    vocalUri: null,
+    lyrics: 'Late night vibes, singing from the heart...\nKickwise builds the rhythm around my soul.',
+    favorite: true,
+    createdAt: Date.now(),
+  },
+  {
+    id: 'song-2',
+    title: 'Douala Makossa Groove',
+    artist: 'You',
+    albumId: 'alb-2',
+    genre: 'makossa',
+    bpm: 122,
+    key: 'G',
+    scale: 'major',
+    coverColor: '#F59E0B',
+    coverAccent: '#FFFFFF',
+    durationSec: 148,
+    vocalUri: null,
+    lyrics: 'Feel the bassline rolling through the city tonight...',
+    favorite: false,
+    createdAt: Date.now(),
+  },
 ];
 
 function MainApp() {
   const [activeTab, setActiveTab] = useState<TabId>('studio');
-  const [project, setProject] = useState<BeatProject>({
-    ...INITIAL_PROJECT,
-    tracks: {
-      ...INITIAL_PROJECT.tracks,
-      chords: { ...INITIAL_PROJECT.tracks.chords, enabled: true },
-      drums: { ...INITIAL_PROJECT.tracks.drums, enabled: true },
-    },
-  });
+  const [project, setProject] = useState<BeatProject>(INITIAL_PROJECT);
+  const [songs, setSongs] = useState<SavedSong[]>(INITIAL_SONGS);
+  const [albums, setAlbums] = useState<Album[]>(INITIAL_ALBUMS);
   const [mode, setMode] = useState<ProducerMode>('step-by-step');
   const [currentStage, setCurrentStage] = useState<StepStage | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -59,9 +102,9 @@ function MainApp() {
     {
       id: 'welcome',
       role: 'producer',
-      text: "Hey! I'm your AI Beat Producer. Record in the Vocals tab or upload from BandLab, then tell me the exact beat you want. Your real voice stays untouched—I'll build and arrange the beat around you.",
+      text: "Welcome to Kickwise! Describe any beat (Afrobeats, Amapiano, Makossa, Bikutsi, R&B, Trap) or sing in Vocals—I'll build the editable song plan around your real voice.",
       timestamp: Date.now(),
-      actionBadges: ['Vocal Identity Protected', '4-Track Studio Engine'],
+      actionBadges: ['12 Genre Brains', 'Track Locking Ready'],
     },
   ]);
 
@@ -93,10 +136,7 @@ function MainApp() {
 
   const startPlayback = async (targetProject: BeatProject = project) => {
     try {
-      await setAudioModeAsync({
-        allowsRecording: false,
-        playsInSilentMode: true,
-      });
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
       beatEngineRef.current?.play(targetProject);
       setIsPlaying(true);
 
@@ -143,10 +183,10 @@ function MainApp() {
         if (uri) {
           setProject((prev) => ({
             ...prev,
-            vocal: { ...prev.vocal, uri, name: 'My Freestyle Vocal' },
+            vocal: { ...prev.vocal, uri, name: 'My Freestyle Take' },
           }));
           pushProducerMessage(
-            "Got your vocal! Noise cleanup is ON and your voice is protected. Tell me what beat to build around it.",
+            'Vocal recorded! Save it to your Library anytime or tell me how to tweak the beat around it.',
             ['Vocal Recorded', 'Cleanup ON']
           );
         }
@@ -183,15 +223,33 @@ function MainApp() {
       const file = res.assets[0];
       setProject((prev) => ({
         ...prev,
-        vocal: { ...prev.vocal, uri: file.uri, name: file.name || 'BandLab Vocal' },
+        vocal: { ...prev.vocal, uri: file.uri, name: file.name || 'Imported Vocal' },
       }));
       pushProducerMessage(
-        `Loaded "${file.name}" into your Vocal Track. Tell me what beat style to build around it!`,
-        ['Vocal Imported', 'Identity Protected']
+        `Loaded "${file.name}". Ready to arrange the beat around your singing!`,
+        ['Vocal Imported']
       );
     } catch {
       Alert.alert('Upload Error', 'Could not load audio file.');
     }
+  };
+
+  const handleGenerateBeat = (prompt: string, genre: Genre) => {
+    const brain = GENRE_BRAINS[genre];
+    const base: BeatProject = {
+      ...project,
+      title: prompt.slice(0, 28),
+      genre,
+      bpm: brain.bpm,
+      key: brain.key,
+      scale: brain.scale,
+      coverColor: brain.color,
+    };
+    const res = processProducerMessage(prompt, base, 'quick', null);
+    setProject(res.updatedProject);
+    pushProducerMessage(res.reply, res.actionBadges, res.approvalStage);
+    setActiveTab('studio');
+    startPlayback(res.updatedProject);
   };
 
   const handleSendMessage = (text: string) => {
@@ -214,20 +272,37 @@ function MainApp() {
     if (result.autoPlay) startPlayback(result.updatedProject);
   };
 
-  const handleLoadTemplate = (t: {
-    title: string;
-    genre: Genre;
-    bpm: number;
-    key: MusicalKey;
-    scale: MusicalScale;
-  }) => {
+  const handleSaveCurrentSong = (title: string, albumId: string | null, coverColor: string) => {
+    const newSong: SavedSong = {
+      id: `song-${Date.now()}`,
+      title,
+      artist: 'You',
+      albumId,
+      genre: project.genre,
+      bpm: project.bpm,
+      key: project.key,
+      scale: project.scale,
+      coverColor,
+      coverAccent: '#D2F865',
+      durationSec: 135,
+      vocalUri: project.vocal.uri,
+      lyrics: project.vocal.lyrics,
+      favorite: false,
+      createdAt: Date.now(),
+    };
+    setSongs((prev) => [newSong, ...prev]);
+  };
+
+  const handlePlaySavedSong = (song: SavedSong) => {
     const updated: BeatProject = {
       ...project,
-      title: t.title,
-      genre: t.genre,
-      bpm: t.bpm,
-      key: t.key,
-      scale: t.scale,
+      title: song.title,
+      genre: song.genre,
+      bpm: song.bpm,
+      key: song.key,
+      scale: song.scale,
+      coverColor: song.coverColor,
+      vocal: { ...project.vocal, uri: song.vocalUri, lyrics: song.lyrics },
       tracks: {
         chords: { ...project.tracks.chords, enabled: true, muted: false },
         drums: { ...project.tracks.drums, enabled: true, muted: false },
@@ -236,7 +311,6 @@ function MainApp() {
       },
     };
     setProject(updated);
-    setActiveTab('studio');
     startPlayback(updated);
   };
 
@@ -251,19 +325,25 @@ function MainApp() {
         }}
       />
 
-      {/* Persistent Pro Studio Header */}
+      {/* Kickwise Branded Top Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.brand}>BeatMind Studio</Text>
-          <Text style={styles.sub}>
-            {project.genre.toUpperCase()} • {project.bpm} BPM • {project.key} {project.scale}
-          </Text>
+        <View style={styles.brandRow}>
+          <Image
+            source={require('./assets/kickwise-logo.jpg')}
+            style={styles.logoImg}
+          />
+          <View>
+            <Text style={styles.brand}>Kickwise</Text>
+            <Text style={styles.sub}>
+              {project.genre.toUpperCase()} • {project.bpm} BPM • {project.key} {project.scale}
+            </Text>
+          </View>
         </View>
 
         <View style={styles.transport}>
           <TouchableOpacity
             onPress={() => setActiveTab('vocals')}
-            style={[styles.recMini, isRecording && styles.recMiniOn]}
+            style={[styles.iconBtn, isRecording && styles.recOn]}
           >
             <Ionicons name="mic" size={16} color="#fff" />
           </TouchableOpacity>
@@ -271,14 +351,24 @@ function MainApp() {
             onPress={togglePlay}
             style={[styles.playPill, isPlaying && styles.playPillOn]}
           >
-            <Ionicons name={isPlaying ? 'stop' : 'play'} size={15} color="#fff" />
-            <Text style={styles.playPillText}>{isPlaying ? 'Stop' : 'Play'}</Text>
+            <Ionicons
+              name={isPlaying ? 'stop' : 'play'}
+              size={15}
+              color={isPlaying ? '#fff' : '#090A0F'}
+            />
           </TouchableOpacity>
         </View>
       </View>
 
       {/* Active Screen */}
       <View style={styles.body}>
+        {activeTab === 'create' && (
+          <CreateScreen
+            activeGenre={project.genre}
+            onGenerateBeat={handleGenerateBeat}
+            onQuickRecord={() => setActiveTab('vocals')}
+          />
+        )}
         {activeTab === 'studio' && (
           <StudioScreen
             project={project}
@@ -311,12 +401,31 @@ function MainApp() {
             onChangeProject={setProject}
           />
         )}
-        {activeTab === 'packs' && (
-          <ProjectsScreen currentProject={project} onLoadTemplate={handleLoadTemplate} />
+        {activeTab === 'library' && (
+          <LibraryScreen
+            songs={songs}
+            albums={albums}
+            currentProject={project}
+            isPlaying={isPlaying}
+            onPlaySong={handlePlaySavedSong}
+            onTogglePlay={togglePlay}
+            onSaveCurrentSong={handleSaveCurrentSong}
+            onCreateAlbum={(title, coverColor) =>
+              setAlbums((prev) => [
+                { id: `alb-${Date.now()}`, title, coverColor, coverAccent: '#D2F865', createdAt: Date.now() },
+                ...prev,
+              ])
+            }
+            onToggleFavorite={(id) =>
+              setSongs((prev) =>
+                prev.map((s) => (s.id === id ? { ...s, favorite: !s.favorite } : s))
+              )
+            }
+          />
         )}
       </View>
 
-      {/* Floating Pill Bottom Nav Bar (Reference Image 4 inspired) */}
+      {/* Floating Glass Pill Bottom Nav Bar */}
       <View style={styles.floatingNavWrap} pointerEvents="box-none">
         <View style={styles.tabBar}>
           {TABS.map((tab) => {
@@ -329,7 +438,7 @@ function MainApp() {
               >
                 <Ionicons
                   name={tab.icon}
-                  size={20}
+                  size={19}
                   color={active ? '#090A0F' : '#94A3B8'}
                 />
                 {active && <Text style={styles.tabLabelActive}>{tab.label}</Text>}
@@ -356,15 +465,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 11,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#161C2C',
   },
-  brand: { color: '#F8FAFC', fontSize: 18, fontWeight: '800', letterSpacing: 0.2 },
-  sub: { color: '#64748B', fontSize: 11, fontWeight: '700', marginTop: 2 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  logoImg: { width: 34, height: 34, borderRadius: 10 },
+  brand: { color: '#F8FAFC', fontSize: 17, fontWeight: '900', letterSpacing: 0.3 },
+  sub: { color: '#64748B', fontSize: 10, fontWeight: '700', marginTop: 1 },
   transport: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  recMini: {
+  iconBtn: {
     width: 36,
     height: 36,
     borderRadius: 12,
@@ -374,31 +485,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  recMiniOn: { backgroundColor: '#FF4D6D' },
+  recOn: { backgroundColor: '#FF4D6D' },
   playPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 14,
+    width: 40,
     height: 36,
     borderRadius: 12,
     backgroundColor: '#D2F865',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   playPillOn: { backgroundColor: '#FF4D6D' },
-  playPillText: { color: '#090A0F', fontSize: 13, fontWeight: '900' },
   body: { flex: 1 },
   floatingNavWrap: {
     position: 'absolute',
-    left: 16,
-    right: 16,
-    bottom: 14,
+    left: 14,
+    right: 14,
+    bottom: 12,
     alignItems: 'center',
   },
   tabBar: {
     flexDirection: 'row',
     backgroundColor: '#151824EE',
     borderRadius: 999,
-    padding: 6,
+    padding: 5,
     borderWidth: 1,
     borderColor: '#272C40',
     width: '100%',
@@ -410,13 +519,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     paddingVertical: 10,
     borderRadius: 999,
   },
   tabItemActive: {
     backgroundColor: '#D2F865',
-    flex: 1.35,
+    flex: 1.5,
   },
-  tabLabelActive: { color: '#090A0F', fontSize: 12, fontWeight: '900' },
+  tabLabelActive: { color: '#090A0F', fontSize: 11, fontWeight: '900' },
 });

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { BeatProject, Genre, TrackId } from '../types/studio';
+import { BeatProject, SongSection, TrackId } from '../types/studio';
 
 interface Props {
   project: BeatProject;
@@ -15,24 +15,75 @@ interface Props {
   onTriggerNote: (midi: number) => void;
 }
 
-const TRACKS: { id: TrackId; label: string; short: string; color: string }[] = [
-  { id: 'drums', label: 'BEAT', short: 'DRM', color: '#FF4D6D' },
-  { id: 'bass', label: 'BASS', short: 'BAS', color: '#9D4EDD' },
-  { id: 'chords', label: 'PIANO', short: 'CHD', color: '#00C2FF' },
-  { id: 'melody', label: 'LEAD', short: 'MLD', color: '#3B82F6' },
+const TRACKS: {
+  id: TrackId;
+  label: string;
+  color: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}[] = [
+  { id: 'drums', label: 'Drums', color: '#FF4D6D', icon: 'disc' },
+  { id: 'bass', label: 'Bass', color: '#9D4EDD', icon: 'pulse' },
+  { id: 'chords', label: 'Keys', color: '#00C2FF', icon: 'musical-notes' },
+  { id: 'melody', label: 'Lead', color: '#10B981', icon: 'sparkles' },
 ];
 
-const GENRES: { id: Genre; label: string; bpm: number }[] = [
-  { id: 'afrobeats', label: 'AFROBEATS', bpm: 104 },
-  { id: 'amapiano', label: 'AMAPIANO', bpm: 113 },
-  { id: 'rnb', label: 'R&B', bpm: 88 },
-  { id: 'trap', label: 'TRAP', bpm: 136 },
-  { id: 'pop', label: 'POP', bpm: 118 },
-];
-
+const SECTIONS: SongSection[] = ['intro', 'verse', 'hook', 'bridge', 'outro'];
 const PATTERNS = ['A', 'B', 'C'];
 const PAD_ROWS = ['KICK', 'RIM', 'HAT', 'LOG'];
-const COLS = [0, 1, 2, 3, 4, 5, 6, 7];
+const STEPS_16 = Array.from({ length: 16 }, (_, i) => i);
+
+// Full 2-Octave Playable Piano (C4 to B5 = 24 semitones)
+const TWO_OCTAVE_KEYS = [
+  { label: 'C4', midi: 60, sharp: false },
+  { label: 'C#', midi: 61, sharp: true },
+  { label: 'D4', midi: 62, sharp: false },
+  { label: 'D#', midi: 63, sharp: true },
+  { label: 'E4', midi: 64, sharp: false },
+  { label: 'F4', midi: 65, sharp: false },
+  { label: 'F#', midi: 66, sharp: true },
+  { label: 'G4', midi: 67, sharp: false },
+  { label: 'G#', midi: 68, sharp: true },
+  { label: 'A4', midi: 69, sharp: false },
+  { label: 'A#', midi: 70, sharp: true },
+  { label: 'B4', midi: 71, sharp: false },
+  { label: 'C5', midi: 72, sharp: false },
+  { label: 'C#', midi: 73, sharp: true },
+  { label: 'D5', midi: 74, sharp: false },
+  { label: 'D#', midi: 75, sharp: true },
+  { label: 'E5', midi: 76, sharp: false },
+  { label: 'F5', midi: 77, sharp: false },
+  { label: 'F#', midi: 78, sharp: true },
+  { label: 'G5', midi: 79, sharp: false },
+  { label: 'G#', midi: 80, sharp: true },
+  { label: 'A5', midi: 81, sharp: false },
+  { label: 'A#', midi: 82, sharp: true },
+  { label: 'B5', midi: 83, sharp: false },
+];
+
+// 16 Drum Pads (4x4) including African Percussion
+const DRUM_PADS_16: {
+  id: string;
+  label: string;
+  sound: 'kick' | 'rim' | 'hat' | 'shaker' | 'log';
+  color: string;
+}[] = [
+  { id: 'p1', label: 'KICK', sound: 'kick', color: '#FF4D6D' },
+  { id: 'p2', label: 'RIMSHOT', sound: 'rim', color: '#F59E0B' },
+  { id: 'p3', label: 'HI-HAT', sound: 'hat', color: '#00C2FF' },
+  { id: 'p4', label: 'SHAKER', sound: 'shaker', color: '#10B981' },
+  { id: 'p5', label: 'LOG DRUM', sound: 'log', color: '#9D4EDD' },
+  { id: 'p6', label: 'DJEMBE', sound: 'kick', color: '#F97316' },
+  { id: 'p7', label: 'TALKING', sound: 'log', color: '#D2F865' },
+  { id: 'p8', label: 'CONGA', sound: 'rim', color: '#3B82F6' },
+  { id: 'p9', label: 'CLAP', sound: 'rim', color: '#EC4899' },
+  { id: 'p10', label: 'OPEN HAT', sound: 'hat', color: '#06B6D4' },
+  { id: 'p11', label: '808 SUB', sound: 'log', color: '#8B5CF6' },
+  { id: 'p12', label: 'WOODBLK', sound: 'rim', color: '#EAB308' },
+  { id: 'p13', label: 'TOM HI', sound: 'kick', color: '#EF4444' },
+  { id: 'p14', label: 'TOM LO', sound: 'log', color: '#6366F1' },
+  { id: 'p15', label: 'BALAFON', sound: 'rim', color: '#22C55E' },
+  { id: 'p16', label: 'CRASH', sound: 'shaker', color: '#F43F5E' },
+];
 
 export const StudioScreen: React.FC<Props> = ({
   project,
@@ -40,31 +91,31 @@ export const StudioScreen: React.FC<Props> = ({
   activeStep,
   activeBar,
   onChangeProject,
-  onTogglePlay,
   onOpenProducer,
   onTriggerDrum,
   onTriggerNote,
 }) => {
   const [selectedTrack, setSelectedTrack] = useState<TrackId>('drums');
-  const [deckMode, setDeckMode] = useState<'sequencer' | 'drums' | 'piano'>('sequencer');
+  const [deckMode, setDeckMode] = useState<'sequencer' | 'drums' | 'piano' | 'mixer'>('sequencer');
   const [pads, setPads] = useState<Record<string, boolean>>({
     '0-0': true,
-    '0-2': true,
     '0-4': true,
-    '0-6': true,
-    '1-1': true,
+    '0-8': true,
+    '0-12': true,
     '1-3': true,
-    '1-5': true,
+    '1-6': true,
+    '1-11': true,
+    '1-14': true,
     '2-0': true,
-    '2-1': true,
     '2-2': true,
-    '2-3': true,
     '2-4': true,
-    '2-5': true,
     '2-6': true,
-    '2-7': true,
-    '3-5': true,
-    '3-7': true,
+    '2-8': true,
+    '2-10': true,
+    '2-12': true,
+    '2-14': true,
+    '3-10': true,
+    '3-13': true,
   });
 
   const updateTrack = (id: TrackId, patch: Partial<BeatProject['tracks'][TrackId]>) => {
@@ -80,316 +131,252 @@ export const StudioScreen: React.FC<Props> = ({
   const togglePad = (r: number, c: number) => {
     const key = `${r}-${c}`;
     setPads((prev) => ({ ...prev, [key]: !prev[key] }));
-    if (!project.tracks[selectedTrack].enabled) {
-      updateTrack(selectedTrack, { enabled: true, muted: false });
-    }
+    const drumMap = ['kick', 'rim', 'hat', 'log'] as const;
+    onTriggerDrum(drumMap[r]);
   };
 
-  const bpmOptions = [project.bpm - 4, project.bpm - 2, project.bpm, project.bpm + 2, project.bpm + 4];
   const playheadPct = ((activeBar * 16 + activeStep) / 64) * 100;
-  const activeCol = Math.floor(activeStep / 2) % 8;
 
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Horizontal BPM Ruler (Beat Maker Pro inspired) */}
-        <View style={styles.bpmRuler}>
-          {bpmOptions.map((val) => {
-            const isCenter = val === project.bpm;
-            return (
-              <TouchableOpacity
-                key={val}
-                onPress={() => onChangeProject({ ...project, bpm: Math.max(65, Math.min(165, val)) })}
-                style={[styles.bpmTick, isCenter && styles.bpmTickActive]}
-              >
-                <Text style={[styles.bpmNum, isCenter && styles.bpmNumActive]}>{val}</Text>
-                {isCenter && <Text style={styles.bpmTag}>BPM</Text>}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        {/* Genre Bar */}
+        {/* Section Arrangement Pills (Intro / Verse / Hook / Bridge / Outro) */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.genreBar}
+          contentContainerStyle={styles.sectionBar}
         >
-          {GENRES.map((g) => {
-            const active = project.genre === g.id;
+          {SECTIONS.map((sec) => {
+            const active = project.activeSection === sec;
             return (
               <TouchableOpacity
-                key={g.id}
-                onPress={() => onChangeProject({ ...project, genre: g.id, bpm: g.bpm })}
-                style={[styles.genreChip, active && styles.genreChipActive]}
+                key={sec}
+                onPress={() => onChangeProject({ ...project, activeSection: sec })}
+                style={[styles.secPill, active && styles.secPillActive]}
               >
-                <Text style={[styles.genreChipText, active && styles.genreChipTextActive]}>
-                  {g.label}
+                <Text style={[styles.secText, active && styles.secTextActive]}>
+                  {sec.toUpperCase()}
                 </Text>
               </TouchableOpacity>
             );
           })}
         </ScrollView>
 
-        {/* Multi-Track Colored Arrangement Timeline (BandLab / Beat Maker Pro inspired) */}
+        {/* Multi-Track Colored Arrangement Timeline with Lock/Mute/Solo Icons */}
         <View style={styles.timelineBox}>
-          {/* Bar Numbers */}
-          <View style={styles.barHeader}>
-            {[1, 2, 3, 4].map((b) => (
-              <Text
-                key={b}
-                style={[styles.barNum, isPlaying && activeBar === b - 1 && styles.barNumActive]}
-              >
-                {b}
-              </Text>
-            ))}
-          </View>
-
           <View style={styles.lanesWrap}>
-            {/* Vocal Track Row */}
-            <View style={styles.laneRow}>
-              {[0, 1, 2, 3].map((bar) => (
-                <View
-                  key={bar}
-                  style={[
-                    styles.clipBlock,
-                    project.vocal.uri && !project.vocal.muted
-                      ? { backgroundColor: '#F43F5E' }
-                      : styles.clipEmpty,
-                  ]}
-                >
-                  {bar === 0 && (
-                    <Text style={styles.clipTag}>
-                      {project.vocal.uri ? 'VOX' : 'NO VOX'}
-                    </Text>
-                  )}
-                  <View style={styles.miniWave}>
-                    {[4, 10, 14, 8, 12, 6, 11].map((h, i) => (
-                      <View
-                        key={i}
-                        style={[
-                          styles.waveStick,
-                          { height: h, opacity: project.vocal.uri ? 0.85 : 0.2 },
-                        ]}
-                      />
-                    ))}
-                  </View>
-                </View>
-              ))}
-            </View>
-
-            {/* 4 Colored Instrument Lanes */}
             {TRACKS.map((t) => {
               const state = project.tracks[t.id];
               const active = state.enabled && !state.muted;
               return (
-                <TouchableOpacity
-                  key={t.id}
-                  activeOpacity={0.85}
-                  onPress={() => {
-                    setSelectedTrack(t.id);
-                    updateTrack(t.id, { enabled: !state.enabled });
-                  }}
-                  style={styles.laneRow}
-                >
-                  {[0, 1, 2, 3].map((bar) => (
-                    <View
-                      key={bar}
-                      style={[
-                        styles.clipBlock,
-                        active ? { backgroundColor: t.color } : styles.clipEmpty,
-                        selectedTrack === t.id && active && styles.clipSelected,
-                      ]}
-                    >
-                      <Text style={[styles.clipTag, !active && { color: '#475569' }]}>
-                        {PATTERNS[state.variation % 3]}
-                      </Text>
-                      <View style={styles.miniNotes}>
-                        {[0, 1, 2, 3].map((n) => (
-                          <View
-                            key={n}
-                            style={[
-                              styles.noteDot,
-                              { opacity: active ? 0.9 : 0.15 },
-                            ]}
-                          />
-                        ))}
-                      </View>
+                <View key={t.id} style={styles.laneRow}>
+                  <TouchableOpacity
+                    onPress={() => setSelectedTrack(t.id)}
+                    style={[
+                      styles.laneHeader,
+                      selectedTrack === t.id && { borderColor: t.color },
+                    ]}
+                  >
+                    <Ionicons name={t.icon} size={13} color={t.color} />
+                    <View style={styles.laneIcons}>
+                      <TouchableOpacity
+                        onPress={() => updateTrack(t.id, { locked: !state.locked })}
+                      >
+                        <Ionicons
+                          name={state.locked ? 'lock-closed' : 'lock-open-outline'}
+                          size={12}
+                          color={state.locked ? '#D2F865' : '#475569'}
+                        />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => updateTrack(t.id, { muted: !state.muted })}
+                      >
+                        <Ionicons
+                          name={state.muted ? 'volume-mute' : 'volume-high-outline'}
+                          size={12}
+                          color={state.muted ? '#FF4D6D' : '#64748B'}
+                        />
+                      </TouchableOpacity>
                     </View>
-                  ))}
-                </TouchableOpacity>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => updateTrack(t.id, { enabled: !state.enabled })}
+                    style={styles.clipsRow}
+                  >
+                    {[0, 1, 2, 3].map((bar) => (
+                      <View
+                        key={bar}
+                        style={[
+                          styles.clipBlock,
+                          active ? { backgroundColor: `${t.color}DD` } : styles.clipEmpty,
+                        ]}
+                      >
+                        <Text style={styles.clipTag}>{PATTERNS[state.variation % 3]}</Text>
+                      </View>
+                    ))}
+                  </TouchableOpacity>
+                </View>
               );
             })}
-
-            {/* Crisp White Vertical Playhead Line */}
             {isPlaying && (
               <View
                 pointerEvents="none"
-                style={[styles.playhead, { left: `${playheadPct}%` }]}
+                style={[styles.playhead, { left: `${22 + playheadPct * 0.78}%` }]}
               />
             )}
           </View>
         </View>
 
-        {/* Instrument Selector Strip (BEAT / BASS / PIANO / LEAD) */}
-        <View style={styles.instTabs}>
-          {TRACKS.map((t) => {
-            const sel = selectedTrack === t.id;
+        {/* Icon-First Editor Deck Switcher */}
+        <View style={styles.deckSwitch}>
+          {[
+            { id: 'sequencer' as const, icon: 'grid' as const, label: '16-Step' },
+            { id: 'drums' as const, icon: 'apps' as const, label: '16 Pads' },
+            { id: 'piano' as const, icon: 'musical-notes' as const, label: 'Piano' },
+            { id: 'mixer' as const, icon: 'options' as const, label: 'Mixer' },
+          ].map((m) => {
+            const active = deckMode === m.id;
             return (
               <TouchableOpacity
-                key={t.id}
-                onPress={() => setSelectedTrack(t.id)}
-                style={[styles.instTab, sel && { backgroundColor: t.color }]}
+                key={m.id}
+                onPress={() => setDeckMode(m.id)}
+                style={[styles.deckBtn, active && styles.deckBtnActive]}
               >
-                <Text style={[styles.instTabText, sel && styles.instTabTextActive]}>
-                  {t.label}
+                <Ionicons
+                  name={m.icon}
+                  size={15}
+                  color={active ? '#090A0F' : '#94A3B8'}
+                />
+                <Text style={[styles.deckBtnText, active && styles.deckBtnTextActive]}>
+                  {m.label}
                 </Text>
               </TouchableOpacity>
             );
           })}
         </View>
 
-        {/* Pattern Bank Row (A / B / C + Mute / Solo) */}
-        <View style={styles.bankRow}>
-          {PATTERNS.map((p, idx) => {
-            const active = project.tracks[selectedTrack].variation === idx;
-            return (
-              <TouchableOpacity
-                key={p}
-                onPress={() => updateTrack(selectedTrack, { variation: idx, enabled: true })}
-                style={[styles.bankBtn, active && styles.bankBtnActive]}
-              >
-                <Text style={[styles.bankText, active && styles.bankTextActive]}>{p}</Text>
-              </TouchableOpacity>
-            );
-          })}
-          <TouchableOpacity
-            onPress={() =>
-              updateTrack(selectedTrack, { muted: !project.tracks[selectedTrack].muted })
-            }
-            style={[
-              styles.msBtn,
-              project.tracks[selectedTrack].muted && { backgroundColor: '#F43F5E' },
-            ]}
-          >
-            <Text style={styles.bankTextActive}>M</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() =>
-              updateTrack(selectedTrack, { solo: !project.tracks[selectedTrack].solo })
-            }
-            style={[
-              styles.msBtn,
-              project.tracks[selectedTrack].solo && { backgroundColor: '#D2F865' },
-            ]}
-          >
-            <Text
-              style={[
-                styles.bankTextActive,
-                project.tracks[selectedTrack].solo && { color: '#090B11' },
-              ]}
-            >
-              S
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Deck Mode Switcher: Step Sequencer / Live Drum Pads / Piano Keys */}
-        <View style={styles.deckSwitch}>
-          {(['sequencer', 'drums', 'piano'] as const).map((m) => (
-            <TouchableOpacity
-              key={m}
-              onPress={() => setDeckMode(m)}
-              style={[styles.deckBtn, deckMode === m && styles.deckBtnActive]}
-            >
-              <Text style={[styles.deckBtnText, deckMode === m && styles.deckBtnTextActive]}>
-                {m === 'sequencer' ? 'STEP GRID' : m === 'drums' ? 'DRUM PADS' : 'PIANO KEYS'}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
+        {/* 1. Horizontally Scrollable 16-Step Sequencer */}
         {deckMode === 'sequencer' && (
-          <View style={styles.padMatrix}>
-            {PAD_ROWS.map((rowLabel, r) => (
-              <View key={rowLabel} style={styles.padRow}>
-                <Text style={styles.padRowLabel}>{rowLabel}</Text>
-                <View style={styles.padCols}>
-                  {COLS.map((c) => {
-                    const on = !!pads[`${r}-${c}`];
-                    const isNow = isPlaying && activeCol === c;
-                    const activeColor =
-                      TRACKS.find((t) => t.id === selectedTrack)?.color || '#FF4D6D';
-                    return (
-                      <TouchableOpacity
-                        key={c}
-                        onPress={() => {
-                          togglePad(r, c);
-                          const drumMap = ['kick', 'rim', 'hat', 'log'] as const;
-                          onTriggerDrum(drumMap[r]);
-                        }}
-                        style={[
-                          styles.padCell,
-                          on && { backgroundColor: `${activeColor}CC`, borderColor: activeColor },
-                          isNow && styles.padCellPlayhead,
-                        ]}
-                      />
-                    );
-                  })}
+          <View style={styles.editorCard}>
+            <Text style={styles.scrollHint}>← Scroll horizontally for all 16 steps →</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={{ gap: 6 }}>
+                {PAD_ROWS.map((rowLabel, r) => (
+                  <View key={rowLabel} style={styles.padRow}>
+                    <Text style={styles.padRowLabel}>{rowLabel}</Text>
+                    {STEPS_16.map((c) => {
+                      const on = !!pads[`${r}-${c}`];
+                      const isNow = isPlaying && activeStep === c;
+                      return (
+                        <TouchableOpacity
+                          key={c}
+                          onPress={() => togglePad(r, c)}
+                          style={[
+                            styles.stepPad,
+                            c % 4 === 0 && styles.stepPadBeat,
+                            on && styles.stepPadOn,
+                            isNow && styles.stepPadNow,
+                          ]}
+                        />
+                      );
+                    })}
+                  </View>
+                ))}
+              </View>
+            </ScrollView>
+          </View>
+        )}
+
+        {/* 2. 16 Playable Drum & African Percussion Pads (4x4) */}
+        {deckMode === 'drums' && (
+          <View style={styles.drumGrid}>
+            {DRUM_PADS_16.map((d) => (
+              <TouchableOpacity
+                key={d.id}
+                onPress={() => onTriggerDrum(d.sound)}
+                style={[
+                  styles.drumPad,
+                  { borderColor: d.color, backgroundColor: `${d.color}20` },
+                ]}
+              >
+                <Text style={[styles.drumPadText, { color: d.color }]}>{d.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        {/* 3. Horizontally Scrollable 2-Octave Piano (24 Keys: White + Black Sharps) */}
+        {deckMode === 'piano' && (
+          <View style={styles.editorCard}>
+            <Text style={styles.scrollHint}>← Scroll horizontally across 2 full octaves (C4–B5) →</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={styles.pianoWrap}>
+                {TWO_OCTAVE_KEYS.map((k) => (
+                  <TouchableOpacity
+                    key={k.midi}
+                    onPress={() => onTriggerNote(k.midi)}
+                    style={[styles.pianoKey, k.sharp && styles.pianoKeySharp]}
+                  >
+                    <Text style={[styles.pianoKeyText, k.sharp && styles.pianoKeyTextSharp]}>
+                      {k.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </ScrollView>
+          </View>
+        )}
+
+        {/* 4. Pro Mixer (FX / Master / EQ + Track Volumes) */}
+        {deckMode === 'mixer' && (
+          <View style={styles.editorCard}>
+            {[
+              { label: 'FX / Reverb', key: 'fx' as const, val: project.mix.fx },
+              { label: 'Master Level', key: 'master' as const, val: project.mix.master },
+              { label: 'Master EQ', key: 'eq' as const, val: project.mix.eq },
+            ].map((item) => (
+              <View key={item.key} style={styles.mixRow}>
+                <View style={styles.mixTop}>
+                  <Text style={styles.mixLabel}>{item.label}</Text>
+                  <Text style={styles.mixVal}>{item.val}%</Text>
+                </View>
+                <View style={styles.mixBarRow}>
+                  <TouchableOpacity
+                    onPress={() =>
+                      onChangeProject({
+                        ...project,
+                        mix: { ...project.mix, [item.key]: Math.max(0, item.val - 10) },
+                      })
+                    }
+                    style={styles.mixStepBtn}
+                  >
+                    <Ionicons name="remove" size={14} color="#fff" />
+                  </TouchableOpacity>
+                  <View style={styles.mixTrack}>
+                    <View style={[styles.mixFill, { width: `${item.val}%` }]} />
+                  </View>
+                  <TouchableOpacity
+                    onPress={() =>
+                      onChangeProject({
+                        ...project,
+                        mix: { ...project.mix, [item.key]: Math.min(100, item.val + 10) },
+                      })
+                    }
+                    style={styles.mixStepBtn}
+                  >
+                    <Ionicons name="add" size={14} color="#fff" />
+                  </TouchableOpacity>
                 </View>
               </View>
             ))}
           </View>
         )}
-
-        {deckMode === 'drums' && (
-          <View style={styles.drumGrid}>
-            {[
-              { id: 'kick' as const, label: 'KICK', color: '#FF4D6D' },
-              { id: 'rim' as const, label: 'RIMSHOT', color: '#F59E0B' },
-              { id: 'hat' as const, label: 'HI-HAT', color: '#00C2FF' },
-              { id: 'shaker' as const, label: 'SHAKER', color: '#10B981' },
-              { id: 'log' as const, label: 'LOG DRUM', color: '#9D4EDD' },
-            ].map((d) => (
-              <TouchableOpacity
-                key={d.id}
-                onPress={() => onTriggerDrum(d.id)}
-                style={[styles.drumPad, { borderColor: d.color, backgroundColor: `${d.color}22` }]}
-              >
-                <Text style={[styles.drumPadText, { color: d.color }]}>{d.label}</Text>
-                <Text style={styles.drumPadSub}>TAP TO HIT</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-
-        {deckMode === 'piano' && (
-          <View style={styles.pianoRow}>
-            {[
-              { label: 'C', midi: 60 },
-              { label: 'D', midi: 62 },
-              { label: 'E', midi: 64 },
-              { label: 'F', midi: 65 },
-              { label: 'G', midi: 67 },
-              { label: 'A', midi: 69 },
-              { label: 'B', midi: 71 },
-              { label: 'C5', midi: 72 },
-            ].map((k) => (
-              <TouchableOpacity
-                key={k.midi}
-                onPress={() => onTriggerNote(k.midi)}
-                style={styles.pianoKey}
-              >
-                <Text style={styles.pianoKeyText}>{k.label}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
       </ScrollView>
 
-      {/* Floating AI+ Producer Button (Image 5 inspired) */}
+      {/* Floating AI+ Producer Chat Button */}
       <TouchableOpacity onPress={onOpenProducer} style={styles.aiFab}>
-        <Text style={styles.aiFabText}>AI+</Text>
+        <Ionicons name="sparkles" size={20} color="#090A0F" />
       </TouchableOpacity>
     </View>
   );
@@ -398,78 +385,51 @@ export const StudioScreen: React.FC<Props> = ({
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#090A0F' },
   content: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 110 },
-  bpmRuler: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 6,
-    marginBottom: 6,
-  },
-  bpmTick: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  bpmTickActive: {
-    borderWidth: 1.5,
-    borderColor: '#F8FAFC',
-    backgroundColor: '#161924',
-  },
-  bpmNum: { color: '#475569', fontSize: 13, fontWeight: '700' },
-  bpmNumActive: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
-  bpmTag: { color: '#94A3B8', fontSize: 8, fontWeight: '800', letterSpacing: 1 },
-  genreBar: { gap: 6, paddingBottom: 10 },
-  genreChip: {
+  sectionBar: { gap: 6, paddingBottom: 10 },
+  secPill: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: '#141722',
+    backgroundColor: '#12141D',
     borderWidth: 1,
-    borderColor: '#23283A',
+    borderColor: '#222638',
   },
-  genreChipActive: { backgroundColor: '#D2F865', borderColor: '#D2F865' },
-  genreChipText: { color: '#94A3B8', fontSize: 10, fontWeight: '800', letterSpacing: 0.7 },
-  genreChipTextActive: { color: '#090A0F' },
+  secPillActive: { backgroundColor: '#D2F865', borderColor: '#D2F865' },
+  secText: { color: '#94A3B8', fontSize: 10, fontWeight: '800', letterSpacing: 0.7 },
+  secTextActive: { color: '#090A0F' },
   timelineBox: {
-    backgroundColor: '#11131C',
+    backgroundColor: '#12141D',
     borderRadius: 16,
     padding: 8,
     borderWidth: 1,
-    borderColor: '#1E2233',
+    borderColor: '#222638',
     marginBottom: 12,
   },
-  barHeader: {
+  lanesWrap: { position: 'relative', gap: 6 },
+  laneRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  laneHeader: {
+    width: 68,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: '#0B0D14',
+    borderWidth: 1,
+    borderColor: '#1E2233',
+    paddingHorizontal: 6,
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingBottom: 6,
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  barNum: { color: '#475569', fontSize: 10, fontWeight: '800' },
-  barNumActive: { color: '#D2F865' },
-  lanesWrap: { position: 'relative', gap: 5 },
-  laneRow: { flexDirection: 'row', gap: 4 },
+  laneIcons: { flexDirection: 'row', gap: 5 },
+  clipsRow: { flex: 1, flexDirection: 'row', gap: 4 },
   clipBlock: {
     flex: 1,
     height: 36,
     borderRadius: 7,
-    paddingHorizontal: 6,
-    paddingVertical: 4,
-    justifyContent: 'space-between',
+    padding: 5,
+    justifyContent: 'flex-start',
   },
-  clipEmpty: {
-    backgroundColor: '#191C28',
-    borderWidth: 1,
-    borderColor: '#232738',
-  },
-  clipSelected: {
-    borderWidth: 1.5,
-    borderColor: '#FFFFFF',
-  },
+  clipEmpty: { backgroundColor: '#181B28', borderWidth: 1, borderColor: '#23283A' },
   clipTag: { color: '#FFFFFF', fontSize: 9, fontWeight: '900' },
-  miniWave: { flexDirection: 'row', alignItems: 'center', gap: 2, height: 14 },
-  waveStick: { width: 2, backgroundColor: '#fff', borderRadius: 1 },
-  miniNotes: { flexDirection: 'row', gap: 3, alignItems: 'center' },
-  noteDot: { width: 8, height: 3, borderRadius: 2, backgroundColor: '#FFFFFF' },
   playhead: {
     position: 'absolute',
     top: 0,
@@ -477,126 +437,111 @@ const styles = StyleSheet.create({
     width: 2,
     backgroundColor: '#FFFFFF',
   },
-  instTabs: { flexDirection: 'row', gap: 6, marginBottom: 8 },
-  instTab: {
+  deckSwitch: { flexDirection: 'row', gap: 6, marginBottom: 10 },
+  deckBtn: {
     flex: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
-    backgroundColor: '#141722',
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 9,
+    borderRadius: 10,
+    backgroundColor: '#12141D',
     borderWidth: 1,
-    borderColor: '#23283A',
+    borderColor: '#222638',
   },
-  instTabText: { color: '#94A3B8', fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
-  instTabTextActive: { color: '#FFFFFF' },
-  bankRow: { flexDirection: 'row', gap: 6, marginBottom: 10 },
-  bankBtn: {
-    flex: 1,
-    paddingVertical: 7,
-    borderRadius: 8,
-    backgroundColor: '#141722',
-    alignItems: 'center',
-  },
-  bankBtnActive: { backgroundColor: '#FF4D6D' },
-  bankText: { color: '#94A3B8', fontSize: 12, fontWeight: '800' },
-  bankTextActive: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
-  msBtn: {
-    width: 38,
-    paddingVertical: 7,
-    borderRadius: 8,
-    backgroundColor: '#1E2233',
-    alignItems: 'center',
-  },
-  padMatrix: {
-    backgroundColor: '#11131C',
+  deckBtnActive: { backgroundColor: '#D2F865', borderColor: '#D2F865' },
+  deckBtnText: { color: '#94A3B8', fontSize: 11, fontWeight: '800' },
+  deckBtnTextActive: { color: '#090A0F' },
+  editorCard: {
+    backgroundColor: '#12141D',
     borderRadius: 16,
-    padding: 10,
-    gap: 8,
+    padding: 12,
     borderWidth: 1,
-    borderColor: '#1E2233',
+    borderColor: '#222638',
   },
-  padRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  padRowLabel: { width: 34, color: '#64748B', fontSize: 9, fontWeight: '800' },
-  padCols: { flex: 1, flexDirection: 'row', gap: 5 },
-  padCell: {
-    flex: 1,
+  scrollHint: {
+    color: '#64748B',
+    fontSize: 10,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  padRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  padRowLabel: { width: 38, color: '#94A3B8', fontSize: 9, fontWeight: '800' },
+  stepPad: {
+    width: 30,
     height: 34,
     borderRadius: 7,
     backgroundColor: '#1A1E2B',
     borderWidth: 1,
-    borderColor: '#262B3D',
+    borderColor: '#262C40',
   },
-  padCellPlayhead: {
-    borderColor: '#D2F865',
-    borderWidth: 2,
-  },
-  aiFab: {
-    position: 'absolute',
-    right: 16,
-    bottom: 92,
-    width: 52,
-    height: 52,
-    borderRadius: 16,
-    backgroundColor: '#141722',
-    borderWidth: 2,
-    borderColor: '#FF4D6D',
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 8,
-  },
-  aiFabText: { color: '#FF4D6D', fontSize: 15, fontWeight: '900' },
-  deckSwitch: {
-    flexDirection: 'row',
-    gap: 6,
-    marginBottom: 10,
-  },
-  deckBtn: {
-    flex: 1,
-    paddingVertical: 7,
-    borderRadius: 8,
-    backgroundColor: '#141722',
-    borderWidth: 1,
-    borderColor: '#23283A',
-    alignItems: 'center',
-  },
-  deckBtnActive: {
-    backgroundColor: '#D2F865',
-    borderColor: '#D2F865',
-  },
-  deckBtnText: { color: '#94A3B8', fontSize: 10, fontWeight: '800', letterSpacing: 0.6 },
-  deckBtnTextActive: { color: '#090A0F' },
-  drumGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
+  stepPadBeat: { backgroundColor: '#22273A' },
+  stepPadOn: { backgroundColor: '#FF4D6D', borderColor: '#FF4D6D' },
+  stepPadNow: { borderColor: '#D2F865', borderWidth: 2 },
+  drumGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   drumPad: {
-    width: '48%',
-    height: 74,
-    borderRadius: 14,
+    width: '23%',
+    height: 62,
+    borderRadius: 12,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  drumPadText: { fontSize: 14, fontWeight: '900', letterSpacing: 0.8 },
-  drumPadSub: { color: '#94A3B8', fontSize: 9, fontWeight: '700', marginTop: 4 },
-  pianoRow: {
-    flexDirection: 'row',
-    gap: 4,
-    height: 120,
-    backgroundColor: '#11131C',
-    padding: 8,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#1E2233',
-  },
+  drumPadText: { fontSize: 10, fontWeight: '900', textAlign: 'center' },
+  pianoWrap: { flexDirection: 'row', gap: 3, height: 140, alignItems: 'flex-start' },
   pianoKey: {
-    flex: 1,
+    width: 40,
+    height: 136,
     backgroundColor: '#F8FAFC',
     borderRadius: 6,
     justifyContent: 'flex-end',
     alignItems: 'center',
     paddingBottom: 10,
   },
-  pianoKeyText: { color: '#090A0F', fontSize: 11, fontWeight: '900' },
+  pianoKeySharp: {
+    width: 30,
+    height: 88,
+    backgroundColor: '#1E2233',
+    borderWidth: 1,
+    borderColor: '#334155',
+    marginHorizontal: -10,
+    zIndex: 2,
+  },
+  pianoKeyText: { color: '#090A0F', fontSize: 10, fontWeight: '900' },
+  pianoKeyTextSharp: { color: '#D2F865', fontSize: 9 },
+  mixRow: { marginBottom: 14 },
+  mixTop: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
+  mixLabel: { color: '#E2E8F0', fontSize: 12, fontWeight: '700' },
+  mixVal: { color: '#D2F865', fontSize: 12, fontWeight: '800' },
+  mixBarRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  mixStepBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#1E2233',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mixTrack: {
+    flex: 1,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#0B0D14',
+    overflow: 'hidden',
+  },
+  mixFill: { height: '100%', backgroundColor: '#D2F865', borderRadius: 5 },
+  aiFab: {
+    position: 'absolute',
+    right: 16,
+    bottom: 92,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: '#D2F865',
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 8,
+  },
 });

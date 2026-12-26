@@ -16,12 +16,22 @@ export interface ProducerResult {
   autoPlay?: boolean;
 }
 
-const GENRE_DEFAULTS: Record<Genre, { bpm: number; key: MusicalKey; scale: MusicalScale; label: string }> = {
-  afrobeats: { bpm: 104, key: 'C', scale: 'minor', label: 'Afrobeats' },
-  amapiano: { bpm: 113, key: 'F', scale: 'minor', label: 'Amapiano' },
-  rnb: { bpm: 88, key: 'D', scale: 'minor', label: 'R&B' },
-  trap: { bpm: 136, key: 'G', scale: 'minor', label: 'Trap / Hip-Hop' },
-  pop: { bpm: 118, key: 'A', scale: 'major', label: 'Pop' },
+export const GENRE_BRAINS: Record<
+  Genre,
+  { bpm: number; key: MusicalKey; scale: MusicalScale; label: string; color: string }
+> = {
+  afrobeats: { bpm: 102, key: 'C', scale: 'minor', label: 'Afrobeats', color: '#D2F865' },
+  amapiano: { bpm: 113, key: 'F', scale: 'minor', label: 'Amapiano', color: '#9D4EDD' },
+  makossa: { bpm: 122, key: 'G', scale: 'major', label: 'Makossa', color: '#F59E0B' },
+  bikutsi: { bpm: 132, key: 'A', scale: 'minor', label: 'Bikutsi', color: '#FF4D6D' },
+  rnb: { bpm: 88, key: 'D', scale: 'minor', label: 'R&B', color: '#00C2FF' },
+  trap: { bpm: 138, key: 'G', scale: 'minor', label: 'Trap', color: '#EF4444' },
+  drill: { bpm: 142, key: 'C', scale: 'minor', label: 'Drill', color: '#6366F1' },
+  boombap: { bpm: 92, key: 'E', scale: 'minor', label: 'Boom Bap', color: '#F97316' },
+  gospel: { bpm: 78, key: 'F', scale: 'major', label: 'Gospel', color: '#FACC15' },
+  lofi: { bpm: 80, key: 'A', scale: 'minor', label: 'Lo-Fi', color: '#14B8A6' },
+  dancehall: { bpm: 100, key: 'B', scale: 'minor', label: 'Dancehall', color: '#10B981' },
+  house: { bpm: 124, key: 'C', scale: 'minor', label: 'House', color: '#3B82F6' },
 };
 
 const STAGE_ORDER: StepStage[] = ['chords', 'drums', 'bass', 'melody', 'arranged'];
@@ -30,6 +40,7 @@ function cloneProject(p: BeatProject): BeatProject {
   return {
     ...p,
     vocal: { ...p.vocal },
+    mix: { ...p.mix },
     tracks: {
       chords: { ...p.tracks.chords },
       drums: { ...p.tracks.drums },
@@ -49,12 +60,20 @@ export function advanceStepByStep(
 
   if (action === 'variation' && currentStage && currentStage !== 'vocal' && currentStage !== 'arranged') {
     const tId = currentStage as TrackId;
+    if (next.tracks[tId].locked) {
+      return {
+        updatedProject: next,
+        reply: `${next.tracks[tId].label} is locked—unlock it in Studio if you want me to change it.`,
+        actionBadges: ['Track Locked'],
+        approvalStage: currentStage,
+      };
+    }
     next.tracks[tId].variation = (next.tracks[tId].variation + 1) % 3;
     next.tracks[tId].enabled = true;
-    badges.push(`${next.tracks[tId].label} • Pattern #${next.tracks[tId].variation + 1}`);
+    badges.push(`${next.tracks[tId].label} • Var #${next.tracks[tId].variation + 1}`);
     return {
       updatedProject: next,
-      reply: `Switched ${next.tracks[tId].label.toLowerCase()} to a fresh groove (#${next.tracks[tId].variation + 1}). Hit Play to hear it against your voice—like this one, or try another?`,
+      reply: `Switched ${next.tracks[tId].label.toLowerCase()} to Variation #${next.tracks[tId].variation + 1}. Listen against your vocal!`,
       actionBadges: badges,
       approvalStage: currentStage,
       autoPlay: true,
@@ -63,13 +82,14 @@ export function advanceStepByStep(
 
   const nextIdx = currentStage ? STAGE_ORDER.indexOf(currentStage) + 1 : 0;
   const targetStage = STAGE_ORDER[Math.min(nextIdx, STAGE_ORDER.length - 1)];
+  const gInfo = GENRE_BRAINS[next.genre] || GENRE_BRAINS.afrobeats;
 
   if (targetStage === 'chords') {
-    next.tracks.chords.enabled = true;
-    badges.push(`${GENRE_DEFAULTS[next.genre].label}`, `${next.bpm} BPM`, `${next.key} ${next.scale}`, 'Piano / Chords ON');
+    if (!next.tracks.chords.locked) next.tracks.chords.enabled = true;
+    badges.push(gInfo.label, `${next.bpm} BPM`, `${next.key} ${next.scale}`, 'Keys ON');
     return {
       updatedProject: next,
-      reply: `Step 1: I laid down warm ${GENRE_DEFAULTS[next.genre].label} piano chords in ${next.key} ${next.scale} at ${next.bpm} BPM. Listen with your vocal—if it feels right, tap Approve & Next to build the drums.`,
+      reply: `Step 1: Built ${gInfo.label} chords in ${next.key} ${next.scale} at ${next.bpm} BPM. Tap Approve & Next when ready for drums.`,
       actionBadges: badges,
       approvalStage: 'chords',
       autoPlay: true,
@@ -77,12 +97,11 @@ export function advanceStepByStep(
   }
 
   if (targetStage === 'drums') {
-    next.tracks.chords.enabled = true;
-    next.tracks.drums.enabled = true;
-    badges.push('Drums & Bounce ON');
+    if (!next.tracks.drums.locked) next.tracks.drums.enabled = true;
+    badges.push('Drums & Perc ON');
     return {
       updatedProject: next,
-      reply: `Step 2: Added the ${GENRE_DEFAULTS[next.genre].label} drum bounce (kick, rimshot, hats & shaker) locked to ${next.bpm} BPM. How's the pocket?`,
+      reply: `Step 2: Added ${gInfo.label} drums & percussion locked to ${next.bpm} BPM.`,
       actionBadges: badges,
       approvalStage: 'drums',
       autoPlay: true,
@@ -90,13 +109,11 @@ export function advanceStepByStep(
   }
 
   if (targetStage === 'bass') {
-    next.tracks.chords.enabled = true;
-    next.tracks.drums.enabled = true;
-    next.tracks.bass.enabled = true;
+    if (!next.tracks.bass.locked) next.tracks.bass.enabled = true;
     badges.push('Bass / Log Drum ON');
     return {
       updatedProject: next,
-      reply: `Step 3: Brought in the bass & log drum following your ${next.key} ${next.scale} chords. Ready for the top melody pluck, or want to switch the bass groove?`,
+      reply: `Step 3: Layered ${gInfo.label} bass & log drum following your ${next.key} ${next.scale} harmony.`,
       actionBadges: badges,
       approvalStage: 'bass',
       autoPlay: true,
@@ -104,14 +121,11 @@ export function advanceStepByStep(
   }
 
   if (targetStage === 'melody') {
-    next.tracks.chords.enabled = true;
-    next.tracks.drums.enabled = true;
-    next.tracks.bass.enabled = true;
-    next.tracks.melody.enabled = true;
-    badges.push('Pluck / Melody ON');
+    if (!next.tracks.melody.locked) next.tracks.melody.enabled = true;
+    badges.push('Lead / Pluck ON');
     return {
       updatedProject: next,
-      reply: `Step 4: Added a light top pluck melody that leaves room for your voice in the center. Approve to lock in the full beat!`,
+      reply: `Step 4: Added counter-melody pluck leaving center space for your voice.`,
       actionBadges: badges,
       approvalStage: 'melody',
       autoPlay: true,
@@ -120,7 +134,7 @@ export function advanceStepByStep(
 
   return {
     updatedProject: next,
-    reply: `Full beat locked in! Your voice stays untouched on top with cleanup active. Tell me anytime if you want to tweak the tempo, switch instruments, or open Studio View for manual levels.`,
+    reply: `Full arrangement locked! You can tweak any note in Editors, record in Vocals, or save this song to your Library.`,
     actionBadges: ['Full Arrangement Ready'],
     approvalStage: 'arranged',
     autoPlay: true,
@@ -137,131 +151,96 @@ export function processProducerMessage(
   const next = cloneProject(project);
   const badges: string[] = [];
 
-  // 1. Detect genre
   let detectedGenre: Genre | null = null;
   if (lower.includes('afro')) detectedGenre = 'afrobeats';
   else if (lower.includes('amapiano') || lower.includes('log drum')) detectedGenre = 'amapiano';
-  else if (lower.includes('rnb') || lower.includes('r&b') || lower.includes('smooth') || lower.includes('slow jam')) detectedGenre = 'rnb';
-  else if (lower.includes('trap') || lower.includes('hip hop') || lower.includes('hip-hop') || lower.includes('rap')) detectedGenre = 'trap';
-  else if (lower.includes('pop') || lower.includes('acoustic')) detectedGenre = 'pop';
+  else if (lower.includes('makossa')) detectedGenre = 'makossa';
+  else if (lower.includes('bikutsi')) detectedGenre = 'bikutsi';
+  else if (lower.includes('rnb') || lower.includes('r&b')) detectedGenre = 'rnb';
+  else if (lower.includes('drill')) detectedGenre = 'drill';
+  else if (lower.includes('boom bap') || lower.includes('boombap')) detectedGenre = 'boombap';
+  else if (lower.includes('trap') || lower.includes('hip hop')) detectedGenre = 'trap';
+  else if (lower.includes('gospel')) detectedGenre = 'gospel';
+  else if (lower.includes('lofi') || lower.includes('lo-fi')) detectedGenre = 'lofi';
+  else if (lower.includes('dancehall')) detectedGenre = 'dancehall';
+  else if (lower.includes('house')) detectedGenre = 'house';
 
   if (detectedGenre) {
     next.genre = detectedGenre;
-    next.bpm = GENRE_DEFAULTS[detectedGenre].bpm;
-    badges.push(`Genre: ${GENRE_DEFAULTS[detectedGenre].label}`, `${next.bpm} BPM`);
+    next.bpm = GENRE_BRAINS[detectedGenre].bpm;
+    badges.push(GENRE_BRAINS[detectedGenre].label, `${next.bpm} BPM`);
   }
 
-  // 2. Detect explicit BPM
   const bpmMatch = lower.match(/\b(\d{2,3})\s*bpm\b/);
   if (bpmMatch) {
-    const val = Math.max(65, Math.min(165, parseInt(bpmMatch[1], 10)));
-    next.bpm = val;
-    badges.push(`${val} BPM`);
-  } else if (lower.includes('slower') || lower.includes('slow down')) {
+    next.bpm = Math.max(65, Math.min(165, parseInt(bpmMatch[1], 10)));
+    badges.push(`${next.bpm} BPM`);
+  } else if (lower.includes('slower') || lower.includes('slow')) {
     next.bpm = Math.max(68, next.bpm - 8);
-    badges.push(`Tempo: ${next.bpm} BPM`);
-  } else if (lower.includes('faster') || lower.includes('speed up') || lower.includes('more energy')) {
-    next.bpm = Math.min(160, next.bpm + 8);
-    badges.push(`Tempo: ${next.bpm} BPM`);
+    badges.push(`${next.bpm} BPM`);
+  } else if (lower.includes('faster') || lower.includes('harder') || lower.includes('energy')) {
+    next.bpm = Math.min(160, next.bpm + 6);
+    badges.push(`${next.bpm} BPM`);
   }
 
-  // 3. Detect key / mood
-  const keyMatch = userText.match(/\b([A-G]#?)\s*(minor|major|min|maj)\b/i);
-  if (keyMatch) {
-    next.key = keyMatch[1].toUpperCase() as MusicalKey;
-    next.scale = keyMatch[2].toLowerCase().startsWith('maj') ? 'major' : 'minor';
-    badges.push(`Key: ${next.key} ${next.scale}`);
-  } else if (lower.includes('sad') || lower.includes('emotional') || lower.includes('dark')) {
+  if (lower.includes('sad') || lower.includes('dark') || lower.includes('love')) {
     next.scale = 'minor';
-    badges.push('Mood: Minor');
-  } else if (lower.includes('happy') || lower.includes('bright') || lower.includes('uplifting')) {
+    badges.push('Minor Mood');
+  } else if (lower.includes('happy') || lower.includes('bright') || lower.includes('gospel')) {
     next.scale = 'major';
-    badges.push('Mood: Major');
+    badges.push('Major Mood');
   }
 
-  // 4. Individual instrument tweaks
-  if (lower.includes('piano') || lower.includes('chord')) {
+  if ((lower.includes('piano') || lower.includes('chord') || lower.includes('guitar')) && !next.tracks.chords.locked) {
     next.tracks.chords.enabled = true;
     next.tracks.chords.variation = (next.tracks.chords.variation + 1) % 3;
-    if (lower.includes('soft') || lower.includes('quiet')) next.tracks.chords.volume = 0.55;
-    if (lower.includes('loud') || lower.includes('up')) next.tracks.chords.volume = 0.9;
-    badges.push(`Piano updated (#${next.tracks.chords.variation + 1})`);
+    badges.push(`Keys Var #${next.tracks.chords.variation + 1}`);
   }
-
-  if (lower.includes('drum') || lower.includes('bounce') || lower.includes('kick')) {
+  if ((lower.includes('drum') || lower.includes('harder') || lower.includes('bounce')) && !next.tracks.drums.locked) {
     next.tracks.drums.enabled = true;
     next.tracks.drums.variation = (next.tracks.drums.variation + 1) % 3;
-    if (lower.includes('mute') || lower.includes('drop') || lower.includes('remove')) {
-      next.tracks.drums.muted = true;
-      badges.push('Drums Muted');
-    } else {
-      next.tracks.drums.muted = false;
-      badges.push(`Drums groove #${next.tracks.drums.variation + 1}`);
-    }
+    badges.push(`Drums Var #${next.tracks.drums.variation + 1}`);
   }
-
-  if (lower.includes('bass') || lower.includes('808') || lower.includes('log')) {
+  if ((lower.includes('bass') || lower.includes('808') || lower.includes('log')) && !next.tracks.bass.locked) {
     next.tracks.bass.enabled = true;
     next.tracks.bass.variation = (next.tracks.bass.variation + 1) % 3;
-    badges.push(`Bass groove #${next.tracks.bass.variation + 1}`);
+    badges.push(`Bass Var #${next.tracks.bass.variation + 1}`);
   }
 
-  if (lower.includes('melody') || lower.includes('pluck') || lower.includes('guitar')) {
-    next.tracks.melody.enabled = true;
-    next.tracks.melody.variation = (next.tracks.melody.variation + 1) % 3;
-    badges.push(`Melody #${next.tracks.melody.variation + 1}`);
-  }
-
-  // 5. Vocal polish commands
-  if (lower.includes('autotune') || lower.includes('tune') || lower.includes('clean')) {
-    next.vocal.noiseCleanup = true;
-    next.vocal.autoTuneAmount = lower.includes('more') ? 55 : 30;
-    badges.push('Vocal Cleanup ON', `Subtle Tune ${next.vocal.autoTuneAmount}%`);
-  }
-
-  // 6. Build full beat vs step-by-step start
   const wantsBuild =
     lower.includes('make') ||
     lower.includes('create') ||
     lower.includes('build') ||
-    lower.includes('generate') ||
     lower.includes('beat') ||
     detectedGenre !== null;
 
-  if (wantsBuild && mode === 'step-by-step' && !next.tracks.chords.enabled && !next.tracks.drums.enabled) {
-    return advanceStepByStep(next, null, 'approve');
-  }
-
   if (wantsBuild && mode === 'quick') {
-    next.tracks.chords.enabled = true;
-    next.tracks.drums.enabled = true;
-    next.tracks.bass.enabled = true;
-    next.tracks.melody.enabled = true;
+    (['chords', 'drums', 'bass', 'melody'] as TrackId[]).forEach((id) => {
+      if (!next.tracks[id].locked) next.tracks[id].enabled = true;
+    });
     badges.push('Full Beat Ready');
+    const gInfo = GENRE_BRAINS[next.genre];
     return {
       updatedProject: next,
-      reply: `Built a full ${GENRE_DEFAULTS[next.genre].label} beat in ${next.key} ${next.scale} at ${next.bpm} BPM around your vocal. Hit Play to hear it—tell me any instrument you want to tune (piano, drums, bass, or tempo).`,
+      reply: `Built a full ${gInfo.label} song plan (${next.bpm} BPM • ${next.key} ${next.scale}). Locked tracks were untouched.`,
       actionBadges: badges,
       approvalStage: 'arranged',
       autoPlay: true,
     };
   }
 
-  if (badges.length === 0) {
-    // Fallback helpful producer response
-    return {
-      updatedProject: next,
-      reply: `Got it! Tell me the vibe you want (like "Make an Afrobeats beat", "Switch to R&B slower", or "Change the piano chords") and I'll update the beat engine live.`,
-      actionBadges: [],
-      approvalStage: currentStage ?? undefined,
-    };
+  if (wantsBuild && mode === 'step-by-step' && !currentStage) {
+    return advanceStepByStep(next, null, 'approve');
   }
 
   return {
     updatedProject: next,
-    reply: `Updated the session (${badges.join(' • ')}). Listen back and tell me what to adjust next!`,
+    reply:
+      badges.length > 0
+        ? `Updated your session (${badges.join(' • ')}). Listen back and tell me what to refine next!`
+        : `Tell me what to change (e.g. "Make the drums harder", "Switch to Makossa 122 BPM", or "Slow it to 90 and make it darker").`,
     actionBadges: badges,
     approvalStage: currentStage ?? undefined,
-    autoPlay: true,
+    autoPlay: badges.length > 0,
   };
 }

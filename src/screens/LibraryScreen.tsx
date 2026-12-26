@@ -1,0 +1,647 @@
+import React, { useState } from 'react';
+import {
+  Alert,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Album, BeatProject, SavedSong } from '../types/studio';
+
+interface Props {
+  songs: SavedSong[];
+  albums: Album[];
+  currentProject: BeatProject;
+  isPlaying: boolean;
+  onPlaySong: (song: SavedSong) => void;
+  onTogglePlay: () => void;
+  onSaveCurrentSong: (title: string, albumId: string | null, coverColor: string) => void;
+  onCreateAlbum: (title: string, coverColor: string) => void;
+  onToggleFavorite: (songId: string) => void;
+}
+
+const COVER_COLORS = ['#9D4EDD', '#FF4D6D', '#00C2FF', '#10B981', '#F59E0B', '#D2F865'];
+
+export const LibraryScreen: React.FC<Props> = ({
+  songs,
+  albums,
+  currentProject,
+  isPlaying,
+  onPlaySong,
+  onTogglePlay,
+  onSaveCurrentSong,
+  onCreateAlbum,
+  onToggleFavorite,
+}) => {
+  const [tab, setTab] = useState<'songs' | 'albums'>('songs');
+  const [search, setSearch] = useState('');
+  const [playerIndex, setPlayerIndex] = useState<number | null>(null);
+  const [shuffle, setShuffle] = useState(false);
+
+  // Save Song / Create Album modals
+  const [saveModal, setSaveModal] = useState(false);
+  const [albumModal, setAlbumModal] = useState(false);
+  const [newTitle, setNewTitle] = useState(currentProject.title);
+  const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(albums[0]?.id ?? null);
+  const [selectedColor, setSelectedColor] = useState(COVER_COLORS[0]);
+  const [newAlbumTitle, setNewAlbumTitle] = useState('');
+
+  const filteredSongs = songs.filter(
+    (s) =>
+      s.title.toLowerCase().includes(search.toLowerCase()) ||
+      s.genre.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const activeSong = playerIndex !== null ? songs[playerIndex] : null;
+
+  const openPlayer = (song: SavedSong) => {
+    const idx = songs.findIndex((s) => s.id === song.id);
+    setPlayerIndex(idx >= 0 ? idx : 0);
+    onPlaySong(song);
+  };
+
+  const skipTrack = (dir: -1 | 1) => {
+    if (songs.length === 0 || playerIndex === null) return;
+    const nextIdx = shuffle
+      ? Math.floor(Math.random() * songs.length)
+      : (playerIndex + dir + songs.length) % songs.length;
+    setPlayerIndex(nextIdx);
+    onPlaySong(songs[nextIdx]);
+  };
+
+  return (
+    <View style={styles.container}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {/* Top Search & Action Row */}
+        <View style={styles.searchRow}>
+          <View style={styles.searchBox}>
+            <Ionicons name="search" size={16} color="#64748B" />
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Search your songs or genres..."
+              placeholderTextColor="#64748B"
+              style={styles.searchInput}
+            />
+          </View>
+          <TouchableOpacity
+            onPress={() => {
+              setNewTitle(currentProject.title);
+              setSaveModal(true);
+            }}
+            style={styles.addBtn}
+          >
+            <Ionicons name="add" size={22} color="#090A0F" />
+          </TouchableOpacity>
+        </View>
+
+        {/* Songs / Albums Segmented Pill (Reference Image 1 inspired) */}
+        <View style={styles.segRow}>
+          <TouchableOpacity
+            onPress={() => setTab('songs')}
+            style={[styles.segBtn, tab === 'songs' && styles.segBtnActive]}
+          >
+            <Ionicons
+              name="musical-notes"
+              size={14}
+              color={tab === 'songs' ? '#090A0F' : '#94A3B8'}
+            />
+            <Text style={[styles.segText, tab === 'songs' && styles.segTextActive]}>
+              My Songs ({songs.length})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setTab('albums')}
+            style={[styles.segBtn, tab === 'albums' && styles.segBtnActive]}
+          >
+            <Ionicons
+              name="folder"
+              size={14}
+              color={tab === 'albums' ? '#090A0F' : '#94A3B8'}
+            />
+            <Text style={[styles.segText, tab === 'albums' && styles.segTextActive]}>
+              Albums ({albums.length})
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* MY SONGS LIST */}
+        {tab === 'songs' && (
+          <View style={{ gap: 10 }}>
+            {filteredSongs.map((song) => (
+              <TouchableOpacity
+                key={song.id}
+                onPress={() => openPlayer(song)}
+                style={styles.songRow}
+              >
+                <View style={[styles.songArt, { backgroundColor: song.coverColor }]}>
+                  <Ionicons name="disc" size={24} color="#090A0F" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.songTitle}>{song.title}</Text>
+                  <Text style={styles.songMeta}>
+                    {song.artist} • {song.genre.toUpperCase()} • {song.bpm} BPM
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => onToggleFavorite(song.id)}
+                  style={styles.iconAction}
+                >
+                  <Ionicons
+                    name={song.favorite ? 'heart' : 'heart-outline'}
+                    size={18}
+                    color={song.favorite ? '#FF4D6D' : '#64748B'}
+                  />
+                </TouchableOpacity>
+                <View style={styles.playCircle}>
+                  <Ionicons name="play" size={14} color="#090A0F" />
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        {/* ALBUMS GRID (Frosted Vinyl Folder Cards — Reference Image 1 inspired) */}
+        {tab === 'albums' && (
+          <View>
+            <View style={styles.albumGrid}>
+              {albums.map((alb) => {
+                const count = songs.filter((s) => s.albumId === alb.id).length;
+                return (
+                  <TouchableOpacity
+                    key={alb.id}
+                    onPress={() => setTab('songs')}
+                    style={styles.albumCard}
+                  >
+                    <View style={styles.vinylPeek}>
+                      <View style={styles.vinylDisc}>
+                        <View
+                          style={[styles.vinylCenter, { backgroundColor: alb.coverColor }]}
+                        />
+                      </View>
+                    </View>
+                    <View
+                      style={[
+                        styles.folderFront,
+                        { backgroundColor: `${alb.coverColor}CC` },
+                      ]}
+                    >
+                      <Text style={styles.folderCount}>{count} Tracks</Text>
+                      <Ionicons name="play" size={14} color="#fff" />
+                    </View>
+                    <Text style={styles.albumTitle} numberOfLines={1}>
+                      {alb.title}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+
+              <TouchableOpacity
+                onPress={() => setAlbumModal(true)}
+                style={styles.newAlbumCard}
+              >
+                <Ionicons name="add-circle-outline" size={30} color="#D2F865" />
+                <Text style={styles.newAlbumText}>New Album</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+      </ScrollView>
+
+      {/* FULL NOW-PLAYING MUSIC PLAYER MODAL (Reference Image 2 inspired) */}
+      <Modal visible={activeSong !== null} animationType="slide" presentationStyle="fullScreen">
+        {activeSong && (
+          <View style={styles.playerContainer}>
+            <View style={styles.playerTop}>
+              <TouchableOpacity
+                onPress={() => setPlayerIndex(null)}
+                style={styles.playerRoundBtn}
+              >
+                <Ionicons name="chevron-down" size={22} color="#fff" />
+              </TouchableOpacity>
+              <Text style={styles.playerHeaderTitle}>Now Playing</Text>
+              <TouchableOpacity
+                onPress={() => onToggleFavorite(activeSong.id)}
+                style={styles.playerRoundBtn}
+              >
+                <Ionicons
+                  name={activeSong.favorite ? 'heart' : 'heart-outline'}
+                  size={20}
+                  color={activeSong.favorite ? '#FF4D6D' : '#fff'}
+                />
+              </TouchableOpacity>
+            </View>
+
+            {/* Circular Vinyl Cover Art */}
+            <View style={[styles.playerArtOuter, { borderColor: activeSong.coverColor }]}>
+              <View style={[styles.playerArtInner, { backgroundColor: activeSong.coverColor }]}>
+                <Ionicons name="musical-notes" size={62} color="#090A0F" />
+              </View>
+            </View>
+
+            <Text style={styles.playerSongTitle}>{activeSong.title}</Text>
+            <Text style={styles.playerSongSub}>
+              {activeSong.artist} • {activeSong.genre.toUpperCase()} • {activeSong.bpm} BPM •{' '}
+              {activeSong.key} {activeSong.scale}
+            </Text>
+
+            {/* Lyrics Preview */}
+            <View style={styles.lyricsBox}>
+              <Text style={styles.lyricsText} numberOfLines={3}>
+                {activeSong.lyrics}
+              </Text>
+            </View>
+
+            {/* Progress Scrubber */}
+            <View style={styles.progressWrap}>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: isPlaying ? '48%' : '18%' }]} />
+              </View>
+              <View style={styles.timeRow}>
+                <Text style={styles.timeText}>{isPlaying ? '0:54' : '0:18'}</Text>
+                <Text style={styles.timeText}>2:15</Text>
+              </View>
+            </View>
+
+            {/* Full Player Controls: Shuffle, Back, Play/Pause, Next, Save */}
+            <View style={styles.controlsRow}>
+              <TouchableOpacity onPress={() => setShuffle(!shuffle)}>
+                <Ionicons
+                  name="shuffle"
+                  size={22}
+                  color={shuffle ? '#D2F865' : '#64748B'}
+                />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => skipTrack(-1)} style={styles.skipBtn}>
+                <Ionicons name="play-skip-back" size={24} color="#fff" />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={onTogglePlay} style={styles.bigPlayBtn}>
+                <Ionicons
+                  name={isPlaying ? 'pause' : 'play'}
+                  size={30}
+                  color="#090A0F"
+                />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => skipTrack(1)} style={styles.skipBtn}>
+                <Ionicons name="play-skip-forward" size={24} color="#fff" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() =>
+                  Alert.alert(
+                    'Saved to Device',
+                    `"${activeSong.title}" (${activeSong.bpm} BPM) is ready to export as MP3/WAV.`
+                  )
+                }
+              >
+                <Ionicons name="download-outline" size={22} color="#D2F865" />
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+      </Modal>
+
+      {/* SAVE SONG MODAL */}
+      <Modal visible={saveModal} transparent animationType="fade">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Save Song to Library</Text>
+            <TextInput
+              value={newTitle}
+              onChangeText={setNewTitle}
+              placeholder="Song title..."
+              placeholderTextColor="#64748B"
+              style={styles.modalInput}
+            />
+            <Text style={styles.modalLabel}>COVER ART COLOR</Text>
+            <View style={styles.colorRow}>
+              {COVER_COLORS.map((c) => (
+                <TouchableOpacity
+                  key={c}
+                  onPress={() => setSelectedColor(c)}
+                  style={[
+                    styles.colorDot,
+                    { backgroundColor: c },
+                    selectedColor === c && styles.colorDotActive,
+                  ]}
+                />
+              ))}
+            </View>
+            <View style={styles.modalBtns}>
+              <TouchableOpacity onPress={() => setSaveModal(false)} style={styles.cancelBtn}>
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  onSaveCurrentSong(newTitle.trim() || 'Untitled Song', selectedAlbumId, selectedColor);
+                  setSaveModal(false);
+                }}
+                style={styles.confirmBtn}
+              >
+                <Text style={styles.confirmText}>Save Song</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* NEW ALBUM MODAL */}
+      <Modal visible={albumModal} transparent animationType="fade">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Create Album</Text>
+            <TextInput
+              value={newAlbumTitle}
+              onChangeText={setNewAlbumTitle}
+              placeholder="Album name (e.g. Lagos Nights EP)..."
+              placeholderTextColor="#64748B"
+              style={styles.modalInput}
+            />
+            <Text style={styles.modalLabel}>ALBUM COVER COLOR</Text>
+            <View style={styles.colorRow}>
+              {COVER_COLORS.map((c) => (
+                <TouchableOpacity
+                  key={c}
+                  onPress={() => setSelectedColor(c)}
+                  style={[
+                    styles.colorDot,
+                    { backgroundColor: c },
+                    selectedColor === c && styles.colorDotActive,
+                  ]}
+                />
+              ))}
+            </View>
+            <View style={styles.modalBtns}>
+              <TouchableOpacity onPress={() => setAlbumModal(false)} style={styles.cancelBtn}>
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  if (newAlbumTitle.trim()) {
+                    onCreateAlbum(newAlbumTitle.trim(), selectedColor);
+                    setNewAlbumTitle('');
+                  }
+                  setAlbumModal(false);
+                }}
+                style={styles.confirmBtn}
+              >
+                <Text style={styles.confirmText}>Create</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#090A0F' },
+  content: { padding: 14, paddingBottom: 110 },
+  searchRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  searchBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#12141D',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    height: 44,
+    borderWidth: 1,
+    borderColor: '#222638',
+  },
+  searchInput: { flex: 1, color: '#fff', fontSize: 13 },
+  addBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#D2F865',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segRow: {
+    flexDirection: 'row',
+    backgroundColor: '#12141D',
+    borderRadius: 999,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: '#222638',
+    marginBottom: 16,
+  },
+  segBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 999,
+  },
+  segBtnActive: { backgroundColor: '#D2F865' },
+  segText: { color: '#94A3B8', fontSize: 12, fontWeight: '800' },
+  segTextActive: { color: '#090A0F' },
+  songRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#12141D',
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#222638',
+  },
+  songArt: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  songTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+  songMeta: { color: '#94A3B8', fontSize: 11, marginTop: 3 },
+  iconAction: { padding: 6 },
+  playCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#D2F865',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  albumGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  albumCard: {
+    width: '47%',
+    backgroundColor: '#12141D',
+    borderRadius: 18,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#222638',
+  },
+  vinylPeek: { alignItems: 'center', marginBottom: -18 },
+  vinylDisc: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#050608',
+    borderWidth: 2,
+    borderColor: '#23283A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  vinylCenter: { width: 22, height: 22, borderRadius: 11 },
+  folderFront: {
+    height: 62,
+    borderRadius: 14,
+    padding: 10,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+  },
+  folderCount: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  albumTitle: { color: '#FFFFFF', fontSize: 13, fontWeight: '800', marginTop: 10 },
+  newAlbumCard: {
+    width: '47%',
+    height: 152,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#334155',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  newAlbumText: { color: '#D2F865', fontSize: 12, fontWeight: '800' },
+  playerContainer: {
+    flex: 1,
+    backgroundColor: '#090A0F',
+    paddingHorizontal: 24,
+    paddingTop: 52,
+    paddingBottom: 40,
+    alignItems: 'center',
+  },
+  playerTop: {
+    width: '100%',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 28,
+  },
+  playerRoundBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#161924',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playerHeaderTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+  playerArtOuter: {
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    borderWidth: 4,
+    padding: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 24,
+  },
+  playerArtInner: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 100,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playerSongTitle: { color: '#FFFFFF', fontSize: 22, fontWeight: '900', textAlign: 'center' },
+  playerSongSub: { color: '#94A3B8', fontSize: 12, fontWeight: '600', marginTop: 6 },
+  lyricsBox: {
+    marginTop: 22,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 16,
+    backgroundColor: '#12141D',
+    width: '100%',
+  },
+  lyricsText: { color: '#CBD5E1', fontSize: 13, textAlign: 'center', lineHeight: 20 },
+  progressWrap: { width: '100%', marginTop: 26 },
+  progressTrack: {
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: '#1E2233',
+    overflow: 'hidden',
+  },
+  progressFill: { height: '100%', backgroundColor: '#D2F865' },
+  timeRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
+  timeText: { color: '#64748B', fontSize: 11, fontWeight: '700' },
+  controlsRow: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 28,
+  },
+  skipBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#161924',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bigPlayBtn: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: '#D2F865',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: '#000000AA',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    backgroundColor: '#12141D',
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#222638',
+  },
+  modalTitle: { color: '#fff', fontSize: 17, fontWeight: '800', marginBottom: 12 },
+  modalInput: {
+    backgroundColor: '#090A0F',
+    color: '#fff',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#222638',
+    marginBottom: 14,
+  },
+  modalLabel: { color: '#64748B', fontSize: 10, fontWeight: '800', marginBottom: 8 },
+  colorRow: { flexDirection: 'row', gap: 10, marginBottom: 18 },
+  colorDot: { width: 30, height: 30, borderRadius: 15 },
+  colorDotActive: { borderWidth: 3, borderColor: '#FFFFFF' },
+  modalBtns: { flexDirection: 'row', gap: 10 },
+  cancelBtn: {
+    flex: 1,
+    paddingVertical: 11,
+    borderRadius: 12,
+    backgroundColor: '#1E2233',
+    alignItems: 'center',
+  },
+  cancelText: { color: '#CBD5E1', fontWeight: '700' },
+  confirmBtn: {
+    flex: 1,
+    paddingVertical: 11,
+    borderRadius: 12,
+    backgroundColor: '#D2F865',
+    alignItems: 'center',
+  },
+  confirmText: { color: '#090A0F', fontWeight: '900' },
+});
