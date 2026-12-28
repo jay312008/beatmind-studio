@@ -639,6 +639,7 @@ function MainApp() {
                 key={tab.id}
                 onPress={() => setActiveTab(tab.id)}
                 scaleTo={0.92}
+                containerStyle={{ flex: 1 }}
                 style={styles.tabItem}
               >
                 <View style={[styles.tabIconPill, active && styles.tabIconPillActive]}>

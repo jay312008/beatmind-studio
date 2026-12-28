@@ -15,6 +15,7 @@ import {
 interface SpringButtonProps {
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
+  containerStyle?: StyleProp<ViewStyle>;
   children: React.ReactNode;
   scaleTo?: number;
 }
@@ -22,6 +23,7 @@ interface SpringButtonProps {
 export const SpringButton: React.FC<SpringButtonProps> = ({
   onPress,
   style,
+  containerStyle,
   children,
   scaleTo = 0.93,
 }) => {
@@ -46,7 +48,7 @@ export const SpringButton: React.FC<SpringButtonProps> = ({
   };
 
   return (
-    <Pressable onPress={onPress} onPressIn={pressIn} onPressOut={pressOut}>
+    <Pressable style={containerStyle} onPress={onPress} onPressIn={pressIn} onPressOut={pressOut}>
       <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
     </Pressable>
   );

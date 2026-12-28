@@ -54,15 +54,65 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
 
   let ctx = null;
   let noiseBuf = null;
+  let masterBus = null;
+  let reverbBus = null;
+  let satCurve = null;
   let isPlaying = false;
   let stepIndex = 0;
   let timer = null;
   let project = null;
 
+  function makeDistortionCurve(amount) {
+    const n = 256;
+    const curve = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = (i * 2) / n - 1;
+      curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
+    }
+    return curve;
+  }
+
   function ensureAudio() {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       ctx = new AC();
+
+      // Master bus with punchy glue compressor
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -14;
+      comp.knee.value = 18;
+      comp.ratio.value = 4;
+      comp.attack.value = 0.005;
+      comp.release.value = 0.14;
+      const masterGain = ctx.createGain();
+      masterGain.gain.value = 0.92;
+      comp.connect(masterGain);
+      masterGain.connect(ctx.destination);
+      masterBus = comp;
+
+      // Lush 1.6s stereo algorithmic reverb
+      const irLen = Math.floor(ctx.sampleRate * 1.6);
+      const irBuf = ctx.createBuffer(2, irLen, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = irBuf.getChannelData(ch);
+        for (let i = 0; i < irLen; i++) {
+          d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 2.6);
+        }
+      }
+      const convolver = ctx.createConvolver();
+      convolver.buffer = irBuf;
+      const revFilter = ctx.createBiquadFilter();
+      revFilter.type = 'lowpass';
+      revFilter.frequency.value = 3200;
+      const revGain = ctx.createGain();
+      revGain.gain.value = 0.28;
+      convolver.connect(revFilter);
+      revFilter.connect(revGain);
+      revGain.connect(masterBus);
+      reverbBus = convolver;
+
+      satCurve = makeDistortionCurve(18);
+
       const len = ctx.sampleRate * 0.5;
       noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
       const data = noiseBuf.getChannelData(0);
@@ -85,142 +135,316 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
   function playKick(time, vol, kit) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = kit === 'trap_kit' ? 'sine' : kit === 'boombap_kit' ? 'triangle' : 'sine';
-    const startF = kit === 'trap_kit' ? 165 : kit === 'boombap_kit' ? 130 : 145;
-    const endF = kit === 'trap_kit' ? 34 : 44;
-    const decay = kit === 'trap_kit' ? 0.42 : kit === 'boombap_kit' ? 0.22 : 0.28;
+    osc.type = 'sine';
+    const startF = kit === 'trap_kit' ? 175 : kit === 'boombap_kit' ? 135 : kit === 'amapiano_kit' ? 120 : 150;
+    const endF = kit === 'trap_kit' ? 32 : kit === 'amapiano_kit' ? 42 : 46;
+    const decay = kit === 'trap_kit' ? 0.44 : kit === 'boombap_kit' ? 0.24 : 0.3;
     osc.frequency.setValueAtTime(startF, time);
-    osc.frequency.exponentialRampToValueAtTime(endF, time + 0.08);
+    osc.frequency.exponentialRampToValueAtTime(endF, time + 0.065);
     gain.gain.setValueAtTime(0.95 * vol, time);
     gain.gain.exponentialRampToValueAtTime(0.001, time + decay);
-    osc.connect(gain); gain.connect(ctx.destination);
+    osc.connect(gain); gain.connect(masterBus);
     osc.start(time); osc.stop(time + decay + 0.02);
+
+    // Punchy beater click transient
+    const click = ctx.createOscillator();
+    const cg = ctx.createGain();
+    click.type = 'triangle';
+    click.frequency.setValueAtTime(kit === 'boombap_kit' ? 950 : 1400, time);
+    click.frequency.exponentialRampToValueAtTime(160, time + 0.018);
+    cg.gain.setValueAtTime(0.35 * vol, time);
+    cg.gain.exponentialRampToValueAtTime(0.001, time + 0.022);
+    click.connect(cg); cg.connect(masterBus);
+    click.start(time); click.stop(time + 0.03);
   }
 
   function playRim(time, vol, kit) {
     const isSnare = kit === 'trap_kit' || kit === 'boombap_kit';
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = isSnare ? 'sine' : 'triangle';
-    osc.frequency.setValueAtTime(isSnare ? 220 : 760, time);
-    osc.frequency.exponentialRampToValueAtTime(isSnare ? 120 : 320, time + 0.05);
-    gain.gain.setValueAtTime((isSnare ? 0.65 : 0.55) * vol, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + (isSnare ? 0.14 : 0.06));
-    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = isSnare ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(isSnare ? 210 : 820, time);
+    osc.frequency.exponentialRampToValueAtTime(isSnare ? 110 : 360, time + 0.045);
+    gain.gain.setValueAtTime((isSnare ? 0.62 : 0.55) * vol, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + (isSnare ? 0.14 : 0.055));
+    osc.connect(gain); gain.connect(masterBus);
     osc.start(time); osc.stop(time + 0.16);
 
     const src = ctx.createBufferSource();
     src.buffer = noiseBuf;
     const f = ctx.createBiquadFilter();
     f.type = isSnare ? 'highpass' : 'bandpass';
-    f.frequency.value = isSnare ? 1200 : 1800;
+    f.frequency.value = kit === 'trap_kit' ? 1600 : isSnare ? 1050 : 2100;
     const ng = ctx.createGain();
-    ng.gain.setValueAtTime((isSnare ? 0.55 : 0.32) * vol, time);
-    ng.gain.exponentialRampToValueAtTime(0.001, time + (isSnare ? 0.18 : 0.07));
-    src.connect(f); f.connect(ng); ng.connect(ctx.destination);
-    src.start(time); src.stop(time + 0.2);
+    ng.gain.setValueAtTime((isSnare ? 0.55 : 0.28) * vol, time);
+    ng.gain.exponentialRampToValueAtTime(0.001, time + (isSnare ? 0.19 : 0.065));
+    src.connect(f); f.connect(ng); ng.connect(masterBus);
+    if (isSnare) ng.connect(reverbBus);
+    src.start(time); src.stop(time + 0.22);
   }
 
   function playHat(time, vol, kit) {
     const src = ctx.createBufferSource();
     src.buffer = noiseBuf;
     const f = ctx.createBiquadFilter();
-    f.type = 'highpass'; f.frequency.value = kit === 'trap_kit' ? 9200 : 7500;
+    f.type = 'highpass'; f.frequency.value = kit === 'trap_kit' ? 9500 : 7200;
     const g = ctx.createGain();
-    g.gain.setValueAtTime((kit === 'trap_kit' ? 0.28 : 0.22) * vol, time);
-    g.gain.exponentialRampToValueAtTime(0.001, time + (kit === 'trap_kit' ? 0.032 : 0.045));
-    src.connect(f); f.connect(g); g.connect(ctx.destination);
-    src.start(time); src.stop(time + 0.055);
+    g.gain.setValueAtTime((kit === 'trap_kit' ? 0.26 : 0.2) * vol, time);
+    g.gain.exponentialRampToValueAtTime(0.001, time + (kit === 'trap_kit' ? 0.032 : 0.048));
+    src.connect(f); f.connect(g); g.connect(masterBus);
+    src.start(time); src.stop(time + 0.06);
   }
 
   function playShaker(time, vol, accent) {
     const src = ctx.createBufferSource();
     src.buffer = noiseBuf;
     const f = ctx.createBiquadFilter();
-    f.type = 'bandpass'; f.frequency.value = 5200; f.Q.value = 2.0;
+    f.type = 'bandpass'; f.frequency.value = 5600; f.Q.value = 2.2;
     const g = ctx.createGain();
-    g.gain.setValueAtTime((accent ? 0.16 : 0.08) * vol, time);
+    g.gain.setValueAtTime((accent ? 0.15 : 0.07) * vol, time);
     g.gain.exponentialRampToValueAtTime(0.001, time + 0.055);
-    src.connect(f); f.connect(g); g.connect(ctx.destination);
-    src.start(time); src.stop(time + 0.06);
+    src.connect(f); f.connect(g); g.connect(masterBus);
+    src.start(time); src.stop(time + 0.065);
   }
 
   function playLogDrum(time, midiNote, vol) {
+    // Authentic Amapiano woody knock + sub tail
+    const base = midiToFreq(midiNote);
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = 'sine';
-    const base = midiToFreq(midiNote);
-    osc.frequency.setValueAtTime(base * 2.1, time);
-    osc.frequency.exponentialRampToValueAtTime(base, time + 0.045);
-    g.gain.setValueAtTime(0.75 * vol, time);
-    g.gain.exponentialRampToValueAtTime(0.001, time + 0.28);
-    osc.connect(g); g.connect(ctx.destination);
-    osc.start(time); osc.stop(time + 0.3);
+    osc.frequency.setValueAtTime(base * 2.6, time);
+    osc.frequency.exponentialRampToValueAtTime(base, time + 0.038);
+    g.gain.setValueAtTime(0.82 * vol, time);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.34);
+    osc.connect(g); g.connect(masterBus);
+    osc.start(time); osc.stop(time + 0.36);
+
+    const knock = ctx.createOscillator();
+    const kg = ctx.createGain();
+    knock.type = 'triangle';
+    knock.frequency.setValueAtTime(base * 4.0, time);
+    knock.frequency.exponentialRampToValueAtTime(base * 1.5, time + 0.03);
+    kg.gain.setValueAtTime(0.32 * vol, time);
+    kg.gain.exponentialRampToValueAtTime(0.001, time + 0.055);
+    knock.connect(kg); kg.connect(masterBus);
+    knock.start(time); knock.stop(time + 0.065);
   }
 
   function playChord(time, midiNotes, dur, vol, keysType) {
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    const startCut = keysType === 'synth_pad' ? 1100 : keysType === 'dark_bell' ? 3200 : keysType === 'acoustic_guitar' ? 2800 : 1850;
-    const endCut = keysType === 'synth_pad' ? 750 : 620;
+    const startCut =
+      keysType === 'synth_pad' ? 1400 :
+      keysType === 'dark_bell' ? 4200 :
+      keysType === 'acoustic_guitar' ? 3200 :
+      keysType === 'grand_piano' ? 2800 : 2000;
+    const endCut = keysType === 'synth_pad' ? 680 : 540;
     filter.frequency.setValueAtTime(startCut, time);
     filter.frequency.exponentialRampToValueAtTime(endCut, time + dur);
-    filter.connect(ctx.destination);
+    filter.connect(masterBus);
+    filter.connect(reverbBus);
 
-    const wave =
-      keysType === 'synth_pad' ? 'sawtooth' :
-      keysType === 'organ' ? 'square' :
-      keysType === 'dark_bell' ? 'sine' :
-      keysType === 'acoustic_guitar' ? 'sawtooth' : 'triangle';
-    const attack = keysType === 'synth_pad' ? 0.18 : 0.015;
-    const amp = keysType === 'synth_pad' || keysType === 'organ' ? 0.08 : 0.14;
+    midiNotes.forEach((n, idx) => {
+      const f0 = midiToFreq(n);
+      const strum = keysType === 'acoustic_guitar' ? idx * 0.022 : keysType === 'grand_piano' ? idx * 0.008 : 0;
+      const t0 = time + strum;
 
-    midiNotes.forEach(n => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = wave;
-      osc.frequency.value = midiToFreq(n);
-      g.gain.setValueAtTime(0.001, time);
-      g.gain.linearRampToValueAtTime(amp * vol, time + attack);
-      g.gain.exponentialRampToValueAtTime(0.001, time + dur);
-      osc.connect(g); g.connect(filter);
-      osc.start(time); osc.stop(time + dur + 0.05);
+      if (keysType === 'synth_pad') {
+        [-12, 0, 12].forEach(det => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.value = f0;
+          osc.detune.value = det;
+          g.gain.setValueAtTime(0.001, t0);
+          g.gain.linearRampToValueAtTime(0.045 * vol, t0 + 0.22);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + dur + 0.25);
+          osc.connect(g); g.connect(filter);
+          osc.start(t0); osc.stop(t0 + dur + 0.3);
+        });
+      } else if (keysType === 'dark_bell') {
+        [1, 2.756].forEach((mult, mi) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = f0 * mult;
+          g.gain.setValueAtTime(0.001, t0);
+          g.gain.linearRampToValueAtTime((mi === 0 ? 0.14 : 0.045) * vol, t0 + 0.008);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + (mi === 0 ? dur : dur * 0.45));
+          osc.connect(g); g.connect(filter);
+          osc.start(t0); osc.stop(t0 + dur + 0.1);
+        });
+      } else if (keysType === 'organ') {
+        [1, 2, 3].forEach((mult, mi) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = f0 * mult;
+          g.gain.setValueAtTime(0.001, t0);
+          g.gain.linearRampToValueAtTime((mi === 0 ? 0.11 : mi === 1 ? 0.06 : 0.03) * vol, t0 + 0.015);
+          g.gain.setValueAtTime((mi === 0 ? 0.1 : 0.04) * vol, t0 + dur * 0.85);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+          osc.connect(g); g.connect(filter);
+          osc.start(t0); osc.stop(t0 + dur + 0.05);
+        });
+      } else if (keysType === 'grand_piano') {
+        [1, 2].forEach((mult, mi) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = mi === 0 ? 'triangle' : 'sine';
+          osc.frequency.value = f0 * mult;
+          g.gain.setValueAtTime(0.001, t0);
+          g.gain.linearRampToValueAtTime((mi === 0 ? 0.15 : 0.055) * vol, t0 + 0.008);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + dur * (mi === 0 ? 1 : 0.45));
+          osc.connect(g); g.connect(filter);
+          osc.start(t0); osc.stop(t0 + dur + 0.08);
+        });
+      } else if (keysType === 'acoustic_guitar') {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.value = f0;
+        g.gain.setValueAtTime(0.001, t0);
+        g.gain.linearRampToValueAtTime(0.11 * vol, t0 + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + Math.min(dur, 0.75));
+        osc.connect(g); g.connect(filter);
+        osc.start(t0); osc.stop(t0 + Math.min(dur, 0.75) + 0.06);
+      } else {
+        // Warm Rhodes electric piano (fundamental + tine bell)
+        [-4, 4].forEach(det => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = f0;
+          osc.detune.value = det;
+          g.gain.setValueAtTime(0.001, t0);
+          g.gain.linearRampToValueAtTime(0.095 * vol, t0 + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+          osc.connect(g); g.connect(filter);
+          osc.start(t0); osc.stop(t0 + dur + 0.06);
+        });
+        const tine = ctx.createOscillator();
+        const tg = ctx.createGain();
+        tine.type = 'triangle';
+        tine.frequency.value = f0 * 4;
+        tg.gain.setValueAtTime(0.035 * vol, t0);
+        tg.gain.exponentialRampToValueAtTime(0.001, t0 + 0.09);
+        tine.connect(tg); tg.connect(filter);
+        tine.start(t0); tine.stop(t0 + 0.11);
+      }
     });
   }
 
   function playBass(time, midiNote, dur, vol, bassType) {
-    const osc = ctx.createOscillator();
-    const f = ctx.createBiquadFilter();
-    const g = ctx.createGain();
-    osc.type = bassType === 'sub_808' ? 'sine' : bassType === 'reese_bass' ? 'sawtooth' : 'triangle';
     const freq = midiToFreq(midiNote);
-    osc.frequency.setValueAtTime(bassType === 'sub_808' ? freq * 1.35 : freq, time);
     if (bassType === 'sub_808') {
-      osc.frequency.exponentialRampToValueAtTime(freq, time + 0.07);
+      const osc = ctx.createOscillator();
+      const ws = ctx.createWaveShaper();
+      ws.curve = satCurve;
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 260;
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq * 1.6, time);
+      osc.frequency.exponentialRampToValueAtTime(freq, time + 0.055);
+      const d = Math.max(dur, 0.65);
+      g.gain.setValueAtTime(0.72 * vol, time);
+      g.gain.exponentialRampToValueAtTime(0.001, time + d);
+      osc.connect(ws); ws.connect(f); f.connect(g); g.connect(masterBus);
+      osc.start(time); osc.stop(time + d + 0.05);
+    } else if (bassType === 'reese_bass') {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 420;
+      f.connect(masterBus);
+      [-14, 14].forEach(det => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.value = freq;
+        osc.detune.value = det;
+        g.gain.setValueAtTime(0.24 * vol, time);
+        g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+        osc.connect(g); g.connect(f);
+        osc.start(time); osc.stop(time + dur + 0.05);
+      });
+    } else if (bassType === 'funk_bass') {
+      const osc = ctx.createOscillator();
+      const f = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.value = freq;
+      f.type = 'lowpass';
+      f.Q.value = 3.5;
+      f.frequency.setValueAtTime(1400, time);
+      f.frequency.exponentialRampToValueAtTime(240, time + 0.16);
+      g.gain.setValueAtTime(0.42 * vol, time);
+      g.gain.exponentialRampToValueAtTime(0.001, time + Math.min(dur, 0.35));
+      osc.connect(f); f.connect(g); g.connect(masterBus);
+      osc.start(time); osc.stop(time + Math.min(dur, 0.35) + 0.04);
+    } else {
+      playLogDrum(time, midiNote, vol);
     }
-    f.type = 'lowpass';
-    f.frequency.value = bassType === 'funk_bass' ? 780 : bassType === 'reese_bass' ? 480 : 280;
-    const d = bassType === 'sub_808' ? Math.max(dur, 0.55) : dur;
-    g.gain.setValueAtTime((bassType === 'sub_808' ? 0.8 : 0.58) * vol, time);
-    g.gain.exponentialRampToValueAtTime(0.001, time + d);
-    osc.connect(f); f.connect(g); g.connect(ctx.destination);
-    osc.start(time); osc.stop(time + d + 0.05);
   }
 
   function playPluck(time, midiNote, vol, leadType) {
-    const osc = ctx.createOscillator();
+    const f0 = midiToFreq(midiNote);
     const f = ctx.createBiquadFilter();
-    const g = ctx.createGain();
-    osc.type = leadType === 'synth_lead' || leadType === 'brass_stab' ? 'sawtooth' : leadType === 'flute' ? 'sine' : 'triangle';
-    osc.frequency.value = midiToFreq(midiNote);
     f.type = 'lowpass';
-    f.frequency.value = leadType === 'brass_stab' ? 2400 : leadType === 'flute' ? 1600 : 2100;
-    const dur = leadType === 'flute' ? 0.42 : leadType === 'brass_stab' ? 0.32 : 0.22;
-    g.gain.setValueAtTime(0.001, time);
-    g.gain.linearRampToValueAtTime((leadType === 'synth_lead' ? 0.16 : 0.24) * vol, time + (leadType === 'flute' ? 0.06 : 0.01));
-    g.gain.exponentialRampToValueAtTime(0.001, time + dur);
-    osc.connect(f); f.connect(g); g.connect(ctx.destination);
-    osc.start(time); osc.stop(time + dur + 0.05);
+    f.frequency.value = leadType === 'brass_stab' ? 2800 : leadType === 'flute' ? 1800 : 2400;
+    f.connect(masterBus);
+    f.connect(reverbBus);
+
+    if (leadType === 'brass_stab') {
+      [-9, 9].forEach(det => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.value = f0;
+        osc.detune.value = det;
+        g.gain.setValueAtTime(0.001, time);
+        g.gain.linearRampToValueAtTime(0.14 * vol, time + 0.025);
+        g.gain.exponentialRampToValueAtTime(0.001, time + 0.32);
+        osc.connect(g); g.connect(f);
+        osc.start(time); osc.stop(time + 0.36);
+      });
+    } else if (leadType === 'flute') {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = f0;
+      g.gain.setValueAtTime(0.001, time);
+      g.gain.linearRampToValueAtTime(0.22 * vol, time + 0.065);
+      g.gain.exponentialRampToValueAtTime(0.001, time + 0.44);
+      osc.connect(g); g.connect(f);
+      osc.start(time); osc.stop(time + 0.48);
+    } else if (leadType === 'synth_lead') {
+      [-7, 7].forEach(det => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.value = f0;
+        osc.detune.value = det;
+        g.gain.setValueAtTime(0.001, time);
+        g.gain.linearRampToValueAtTime(0.1 * vol, time + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, time + 0.28);
+        osc.connect(g); g.connect(f);
+        osc.start(time); osc.stop(time + 0.32);
+      });
+    } else {
+      // Woody Marimba / Kalimba pluck
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = f0;
+      g.gain.setValueAtTime(0.001, time);
+      g.gain.linearRampToValueAtTime(0.24 * vol, time + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.001, time + 0.22);
+      osc.connect(g); g.connect(f);
+      osc.start(time); osc.stop(time + 0.25);
+    }
   }
 
   function getArrangementInfo(absBar) {

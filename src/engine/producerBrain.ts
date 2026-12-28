@@ -277,21 +277,26 @@ export async function callLiveProducerLLM(
 
   try {
     const entropySeed = Math.floor(Math.random() * 9000) + 1000;
-    const systemPrompt = `You are Kickwise, a world-class music professor and AI producer controlling a live multi-track synthesizer engine.
-Current mode: "${mode}". Saved step-by-step layers: [${stashedTracks.join(', ') || 'none'}]. Unique creativity seed: #${entropySeed}.
+    const prevBank = project.customPlan?.instrumentBank;
+    const prevInfo = prevBank
+      ? `Previous beat used: ${project.genre} at ${project.bpm} BPM in ${project.key} ${project.scale}, instruments=${JSON.stringify(prevBank)}. You MUST pick a DIFFERENT key, chordProgression, drum groove, and instrumentBank unless the artist asks to keep the same sound.`
+      : 'No beat created yet. Compose something fresh and authentic to the requested style.';
+    const systemPrompt = `You are Kickwise, a world-class music producer and composer controlling a live multi-track synthesizer engine.
+Current mode: "${mode}". Saved step-by-step layers: [${stashedTracks.join(', ') || 'none'}]. Creativity seed: #${entropySeed}.
+${prevInfo}
 
-Respond ONLY in valid JSON with this exact shape:
+Respond ONLY in valid JSON with this exact schema:
 {
   "reply": "Your natural, helpful producer response",
   "action": "chat|set_layer|combine_all|quick_beat",
   "targetTrack": "chords|drums|bass|melody|null",
   "genre": "afrobeats|amapiano|makossa|bikutsi|rnb|trap|drill|boombap|gospel|lofi|dancehall|house",
-  "bpm": 100,
+  "bpm": <integer 68..155 matching the requested vibe>,
   "key": "C|C#|D|D#|E|F|F#|G|G#|A|A#|B",
   "scale": "minor|major",
   "enableTracks": ["chords", "drums", "bass", "melody"],
   "snapshotLabel": "Unique descriptive title of this beat",
-  "badges": ["Custom Composed", "Key", "BPM"],
+  "badges": ["Genre", "Key", "BPM", "Lead Instrument"],
   "customPlan": {
     "instrumentBank": {
       "keys": "rhodes|grand_piano|synth_pad|acoustic_guitar|organ|dark_bell",
@@ -299,25 +304,32 @@ Respond ONLY in valid JSON with this exact shape:
       "drums": "afro_kit|trap_kit|boombap_kit|amapiano_kit",
       "lead": "marimba|synth_lead|flute|brass_stab"
     },
-    "chordProgression": [0, 5, 3, 4],
-    "chordRhythm": [1,0,0,0, 0,0,1,0, 0,0,0,0, 0,0,0,0],
-    "chordOctave": 0,
-    "kick": [1,0,0,0, 0,0,1,0, 1,0,0,0, 0,0,0,0],
-    "rim": [0,0,0,1, 0,0,0,0, 0,0,0,1, 0,0,1,0],
-    "hat": [1,0,1,0, 1,0,1,1, 1,0,1,0, 1,0,1,0],
-    "shaker": [0,1,0,1, 0,1,0,1, 0,1,0,1, 0,1,0,1],
-    "log": [0,0,0,0, 0,0,0,0, 0,0,1,0, 0,1,0,0],
-    "bassSteps": [1,0,0,0, 0,0,1,0, 0,0,1,0, 0,0,0,0],
-    "melodySteps": [0,-1,2,-1, 4,-1,3,-1, 2,-1,0,-1, -1,4,2,-1],
-    "melodyOctave": 0
+    "chordProgression": <4 scale degree ints 0..6, e.g. [0,3,4,5] or [5,3,0,4] or [1,4,0,5]>,
+    "chordRhythm": <16 ints 0 or 1 controlling when chords strike>,
+    "chordOctave": <-1, 0, or 1>,
+    "kick": <16 ints 0 or 1>,
+    "rim": <16 ints 0 or 1>,
+    "hat": <16 ints 0 or 1>,
+    "shaker": <16 ints 0 or 1>,
+    "log": <16 ints 0 or 1>,
+    "bassSteps": <16 ints 0 or 1>,
+    "melodySteps": <16 ints: -1 for rest, or 0..7 for scale degree>,
+    "melodyOctave": <-1, 0, or 1>
   }
 }
 
 CRITICAL RULES:
 1. NEVER generate a beat when the artist just says "hi", "hello", "hey", or chats casually. Set "action": "chat" and omit "customPlan".
-2. If the artist gives a VAGUE request (e.g. "make me a sad beat" with no style/tempo/pitch details), set "action": "chat" and ask 2-3 short producer follow-up questions (e.g. style/groove options, high vs low melody pitch, slow vs mid tempo).
-3. If the artist gives SPECIFIC instructions OR answers your follow-up questions OR says "build it / go ahead": set "action" to "set_layer", "combine_all", or "quick_beat".
-4. ALWAYS switch "instrumentBank" to match the genre (e.g. Hip-Hop/Trap -> trap_kit + sub_808 + dark_bell + synth_lead; Boom Bap -> boombap_kit + reese_bass + grand_piano + flute; Makossa -> afro_kit + funk_bass + acoustic_guitar + brass_stab; R&B -> boombap_kit + reese_bass + synth_pad + flute; Afrobeats -> afro_kit + log_drum + rhodes + marimba) AND compose brand-new notes/rhythms from scratch!
+2. If the artist gives a VAGUE request (e.g. "make me a sad beat" with no style/tempo/pitch details), set "action": "chat" and ask 2-3 short producer follow-up questions (style/groove, high vs low pitch, slow vs mid tempo).
+3. If the artist gives SPECIFIC instructions OR answers your follow-up questions OR says "build it / go ahead": set "action" to "set_layer", "combine_all", or "quick_beat" and compose a COMPLETELY ORIGINAL customPlan.
+4. ALWAYS match "instrumentBank", BPM, and drum rhythm to the genre:
+   - Trap / Drill / Hip-Hop: 130-145 BPM, trap_kit + sub_808 + dark_bell + synth_lead (sparse hard kick, snare on step 8, rapid hi-hat rolls).
+   - Boom Bap: 86-96 BPM, boombap_kit + reese_bass + grand_piano + flute (snare on steps 4 & 12, swung kick).
+   - R&B / Sad / Soul: 72-92 BPM, boombap_kit + reese_bass + synth_pad or grand_piano + flute (emotional minor chords, slow spacey drums).
+   - Afrobeats: 98-112 BPM, afro_kit + log_drum + rhodes + marimba (syncopated Afro rimshot & shaker).
+   - Amapiano: 110-116 BPM, amapiano_kit + log_drum + rhodes + flute (4-on-the-floor kick, heavy log drum groove).
+   - Makossa / Bikutsi: 118-136 BPM, afro_kit + funk_bass + acoustic_guitar + brass_stab (driving bass & brass stabs).
+   - Gospel: 70-85 BPM, boombap_kit + funk_bass + organ + brass_stab.
 5. Never modify locked tracks.`;
 
     const recentHistory = history.slice(-8);
