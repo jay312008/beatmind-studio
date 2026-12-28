@@ -38,6 +38,7 @@ interface Props {
   onSeekBar: (bar: number) => void;
   onAdjustSnapshotVolume: (snapshot: BeatProject, delta: number) => void;
   onOpenInStudio: (snapshot: BeatProject) => void;
+  onNewChat: () => void;
 }
 
 const SUGGESTIONS = [
@@ -69,6 +70,7 @@ export const ProducerScreen: React.FC<Props> = ({
   onSeekBar,
   onAdjustSnapshotVolume,
   onOpenInStudio,
+  onNewChat,
 }) => {
   const [input, setInput] = useState('');
   const [listening, setListening] = useState(false);
@@ -116,10 +118,26 @@ export const ProducerScreen: React.FC<Props> = ({
     >
       {/* Mode Switch Header */}
       <View style={styles.modeBar}>
-        <View>
-          <Text style={styles.modeLabel}>PRODUCER WORKFLOW</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <TouchableOpacity
+            onPress={onNewChat}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 4,
+              backgroundColor: '#1E2233',
+              paddingHorizontal: 9,
+              paddingVertical: 6,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: '#2E344D',
+            }}
+          >
+            <Ionicons name="add" size={14} color="#D2F865" />
+            <Text style={{ color: '#F8FAFC', fontSize: 11, fontWeight: '800' }}>New Chat</Text>
+          </TouchableOpacity>
           {stashedCount > 0 && (
-            <Text style={styles.stashTag}>{stashedCount} saved layers ready to combine</Text>
+            <Text style={styles.stashTag}>{stashedCount} layers</Text>
           )}
         </View>
         <View style={styles.segmented}>

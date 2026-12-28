@@ -63,7 +63,15 @@ const INITIAL_SONGS: SavedSong[] = [];
 
 function MainApp() {
   const [activeTab, setActiveTab] = useState<TabId>('studio');
-  const [project, setProject] = useState<BeatProject>(INITIAL_PROJECT);
+  const [project, setProject] = useState<BeatProject>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('kickwise_project_v1');
+        if (raw) return JSON.parse(raw);
+      } catch {}
+    }
+    return INITIAL_PROJECT;
+  });
   const [songs, setSongs] = useState<SavedSong[]>(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       try {
@@ -98,7 +106,31 @@ function MainApp() {
       } catch {}
     }
   }, [albums]);
-  const [mode, setMode] = useState<ProducerMode>('step-by-step');
+
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('kickwise_project_v1', JSON.stringify(project));
+      } catch {}
+    }
+  }, [project]);
+
+  const [mode, setMode] = useState<ProducerMode>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem('kickwise_mode_v1');
+      if (saved === 'quick' || saved === 'step-by-step') return saved;
+    }
+    return 'step-by-step';
+  });
+
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('kickwise_mode_v1', mode);
+      } catch {}
+    }
+  }, [mode]);
+
   const [currentStage, setCurrentStage] = useState<StepStage | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -109,7 +141,23 @@ function MainApp() {
   const [sectionName, setSectionName] = useState('Intro');
   const [beatEnergy, setBeatEnergy] = useState(0);
   const [activeMsgId, setActiveMsgId] = useState<string | null>(null);
-  const [stashedTracks, setStashedTracks] = useState<('chords' | 'drums' | 'bass' | 'melody')[]>([]);
+  const [stashedTracks, setStashedTracks] = useState<('chords' | 'drums' | 'bass' | 'melody')[]>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('kickwise_stashed_v1');
+        if (raw) return JSON.parse(raw);
+      } catch {}
+    }
+    return [];
+  });
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('kickwise_stashed_v1', JSON.stringify(stashedTracks));
+      } catch {}
+    }
+  }, [stashedTracks]);
+
   const [isThinking, setIsThinking] = useState(false);
   const [productionProgress, setProductionProgress] = useState<{
     step: number;
@@ -134,15 +182,43 @@ function MainApp() {
     setSettingsOpen(false);
   };
 
-  const [messages, setMessages] = useState<ChatMessage[]>([
+  const DEFAULT_WELCOME: ChatMessage[] = [
     {
       id: 'welcome',
       role: 'producer',
-      text: "Welcome to Kickwise! Describe any beat (Afrobeats, Amapiano, Makossa, Bikutsi, R&B, Trap) or sing in Vocals—I'll build the editable song plan around your real voice.",
+      text: "Welcome to Kickwise! In Step-by-Step mode we'll plan and audition each instrument together before combining into a full song. Switch to ⚡ Quick Beat anytime for instant full songs.",
       timestamp: Date.now(),
-      actionBadges: ['12 Genre Brains', 'Track Locking Ready'],
+      actionBadges: ['12 Genre Brains', 'Step-by-Step & Quick'],
     },
-  ]);
+  ];
+
+  const [messages, setMessages] = useState<ChatMessage[]>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('kickwise_messages_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+    }
+    return DEFAULT_WELCOME;
+  });
+
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('kickwise_messages_v1', JSON.stringify(messages.slice(-40)));
+      } catch {}
+    }
+  }, [messages]);
+
+  const handleNewChat = () => {
+    setMessages(DEFAULT_WELCOME);
+    setStashedTracks([]);
+    setCurrentStage(null);
+    setActiveMsgId(null);
+  };
 
   const beatEngineRef = useRef<BeatEngineHandle>(null);
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -280,16 +356,46 @@ function MainApp() {
     const brain = GENRE_BRAINS[genre];
     const base: BeatProject = {
       ...project,
-      title: prompt.slice(0, 28),
+      title: prompt.slice(0, 28) || `${brain.label} Beat`,
       genre,
       bpm: brain.bpm,
       key: brain.key,
       scale: brain.scale,
       coverColor: brain.color,
     };
-    const res = await callLiveProducerLLM(prompt, base, 'quick', null, apiKey, selectedModel);
+    const res = await callLiveProducerLLM(`[Quick Create] ${prompt}`, base, 'quick', null, apiKey, selectedModel);
     setProject(res.updatedProject);
-    pushProducerMessage(res.reply, res.actionBadges, res.approvalStage);
+    const msgId = pushProducerMessage(
+      res.reply,
+      res.actionBadges,
+      res.approvalStage,
+      res.updatedProject,
+      res.snapshotLabel || base.title
+    );
+    setActiveMsgId(msgId);
+    // Auto-save created song to Library
+    const autoTitle = res.snapshotLabel || base.title || `${brain.label} Beat`;
+    setSongs((prev) => [
+      {
+        id: `song-${Date.now()}`,
+        title: autoTitle,
+        artist: 'You',
+        albumId: null,
+        genre: res.updatedProject.genre,
+        bpm: res.updatedProject.bpm,
+        key: res.updatedProject.key,
+        scale: res.updatedProject.scale,
+        coverColor: res.updatedProject.coverColor || brain.color,
+        coverAccent: '#D2F865',
+        coverImageUri: null,
+        durationSec: res.updatedProject.durationSeconds || 150,
+        vocalUri: res.updatedProject.vocal.uri,
+        lyrics: res.updatedProject.vocal.lyrics,
+        favorite: false,
+        createdAt: Date.now(),
+      },
+      ...prev,
+    ]);
     setActiveTab('studio');
     startPlayback(res.updatedProject);
   };
@@ -356,6 +462,34 @@ function MainApp() {
     if (result.autoPlay) {
       setActiveMsgId(msgId);
       startPlayback(result.updatedProject);
+      // Auto-save full songs (Quick Beat or Combined All) to Library playlist
+      if (result.combinedAll || (mode === 'quick' && !result.stashedTrack)) {
+        const autoTitle =
+          result.snapshotLabel ||
+          result.updatedProject.title ||
+          `${GENRE_BRAINS[result.updatedProject.genre].label} Song`;
+        setSongs((prev) => [
+          {
+            id: `song-${Date.now()}`,
+            title: autoTitle,
+            artist: 'You',
+            albumId: null,
+            genre: result.updatedProject.genre,
+            bpm: result.updatedProject.bpm,
+            key: result.updatedProject.key,
+            scale: result.updatedProject.scale,
+            coverColor: result.updatedProject.coverColor || '#D2F865',
+            coverAccent: '#D2F865',
+            coverImageUri: null,
+            durationSec: result.updatedProject.durationSeconds || 150,
+            vocalUri: result.updatedProject.vocal.uri,
+            lyrics: result.updatedProject.vocal.lyrics,
+            favorite: false,
+            createdAt: Date.now(),
+          },
+          ...prev,
+        ]);
+      }
     }
   };
 
@@ -593,6 +727,7 @@ function MainApp() {
                 setProject(snap);
                 setActiveTab('studio');
               }}
+              onNewChat={handleNewChat}
             />
           )}
           {activeTab === 'vocals' && (

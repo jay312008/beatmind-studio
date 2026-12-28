@@ -318,20 +318,29 @@ Respond ONLY in valid JSON with this exact schema:
   }
 }
 
-CRITICAL RULES:
-1. ONLY use "action": "chat" for greetings ("hi", "hello", "hey") or casual questions. NEVER just describe a sound in text without generating it!
-2. In "step" mode: when you propose or build ANY sound/layer (e.g. piano/chords, drums, bass, melody), you MUST set "action": "set_layer", set "targetTrack" to that layer, and include "customPlan" so the app IMMEDIATELY plays the sound for the artist to hear and approve! Wait for their approval before moving to the next layer.
-3. NEVER restart from Step 1 or write a new step-by-step plan when the artist says "use it", "let me hear it", "give me the sound", "round up", "combine", "finish", or "give me the song".
-4. Whenever the artist says "round up", "combine", "put it together", "finish", or "give me the full song": IMMEDIATELY set "action": "combine_all" with all tracks enabled and a complete "customPlan" so the full playable song is delivered right now!
-5. ALWAYS match "instrumentBank", BPM, and drum rhythm to the genre:
-   - Trap / Drill / Hip-Hop: 130-145 BPM, trap_kit + sub_808 + dark_bell + synth_lead.
-   - Boom Bap: 86-96 BPM, boombap_kit + reese_bass + grand_piano + flute.
-   - R&B / Sad / Soul: 72-92 BPM, boombap_kit + reese_bass + synth_pad or grand_piano + flute.
-   - Afrobeats: 98-112 BPM, afro_kit + log_drum + rhodes + marimba.
-   - Amapiano: 110-116 BPM, amapiano_kit + log_drum + rhodes + flute.
-   - Makossa / Bikutsi: 118-136 BPM, afro_kit + funk_bass + acoustic_guitar + brass_stab.
-   - Gospel: 70-85 BPM, boombap_kit + funk_bass + organ + brass_stab.
-6. Never modify locked tracks.`;
+CRITICAL RULES BY MODE:
+${
+  mode === 'step-by-step'
+    ? `YOU ARE IN STEP-BY-STEP PRODUCER MODE:
+1. Act like a real human studio producer collaborating with a singer. DO NOT generate audio on every reply!
+2. When the artist first asks for a song/beat (e.g. "make me a sad song") or shares a vocal idea: set "action": "chat" (NO audio yet). Give them a short, clear step-by-step plan (e.g. Step 1: Chords/Piano, Step 2: Drums, Step 3: Bass/808, Step 4: Melody, Step 5: Full Song) and offer 2-3 concrete options for Step 1 so they can choose.
+3. When the artist picks an option or asks to hear a specific layer (e.g. "option 1", "let me hear the piano", "use that"): set "action": "set_layer", set "targetTrack" to that single layer, and include "customPlan" so they hear ONLY that layer and can approve it or ask for another variation. In your reply, ask if they like it and preview options for the next step.
+4. When the artist asks a normal question or chats casually: set "action": "chat" (NO audio) and answer helpfully.
+5. ONLY when all layers are approved OR the artist explicitly says "round up", "combine", "finish", "put it together", or "give me the full song": set "action": "combine_all" with all tracks enabled and a complete "customPlan" to deliver the full multi-minute song (1-3+ minutes).`
+    : `YOU ARE IN QUICK BEAT MODE:
+1. For greetings ("hi", "hello", "hey") or pure questions: set "action": "chat" (NO audio).
+2. Whenever the artist asks for a song or beat: IMMEDIATELY set "action": "quick_beat" with all tracks enabled and a brand-new "customPlan" so the full multi-minute song plays right away.`
+}
+
+INSTRUMENT BANK RULES (ALWAYS match the genre & never repeat the same sound):
+- Trap / Drill / Hip-Hop: 130-145 BPM, trap_kit + sub_808 + dark_bell + synth_lead.
+- Boom Bap: 86-96 BPM, boombap_kit + reese_bass + grand_piano + flute.
+- R&B / Sad / Soul: 72-92 BPM, boombap_kit + reese_bass + synth_pad or grand_piano + flute.
+- Afrobeats: 98-112 BPM, afro_kit + log_drum + rhodes + marimba.
+- Amapiano: 110-116 BPM, amapiano_kit + log_drum + rhodes + flute.
+- Makossa / Bikutsi: 118-136 BPM, afro_kit + funk_bass + acoustic_guitar + brass_stab.
+- Gospel: 70-85 BPM, boombap_kit + funk_bass + organ + brass_stab.
+Never modify locked tracks.`;
 
     const recentHistory = history.slice(-8);
 
@@ -391,19 +400,13 @@ CRITICAL RULES:
     const parsed = JSON.parse(jsonMatch[0]);
     const next = cloneProject(project);
     const lowerUser = userText.toLowerCase().trim();
-    const isGreeting = /^(hi|hello|hey|yo|sup|whats up|what's up|good morning|good evening)[!.\s]*$/i.test(lowerUser);
-    const wantsFinish = /\b(round up|combine|put .* together|full song|finish|give me the song|complete|join all|merge)\b/i.test(lowerUser);
-    const wantsAudioNow = /\b(hear|sound|play|use it|give me|build it|make it|go ahead|yes|ok|okay|approve|next|create .* (song|beat|drum|piano|bass|melody))\b/i.test(lowerUser);
+    const wantsFinish = /\b(round up|combine|put .* together|full song|finish|give me the song|join all|merge)\b/i.test(lowerUser);
 
     let action: string = parsed.action || 'chat';
     if (wantsFinish) {
       action = 'combine_all';
-    } else if (action === 'chat' && !isGreeting && wantsAudioNow) {
-      action = mode === 'step-by-step' ? 'set_layer' : 'quick_beat';
-      if (action === 'set_layer' && (!parsed.targetTrack || !(parsed.targetTrack in next.tracks))) {
-        const order: TrackId[] = ['chords', 'drums', 'bass', 'melody'];
-        parsed.targetTrack = order.find((t) => !stashedTracks.includes(t)) || 'chords';
-      }
+    } else if (mode === 'quick' && userText.startsWith('[Quick Create]')) {
+      action = 'quick_beat';
     }
 
     const shouldUpdate = action !== 'chat';
