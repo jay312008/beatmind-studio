@@ -319,18 +319,19 @@ Respond ONLY in valid JSON with this exact schema:
 }
 
 CRITICAL RULES:
-1. NEVER generate a beat when the artist just says "hi", "hello", "hey", or chats casually. Set "action": "chat" and omit "customPlan".
-2. If the artist gives a VAGUE request (e.g. "make me a sad beat" with no style/tempo/pitch details), set "action": "chat" and ask 2-3 short producer follow-up questions (style/groove, high vs low pitch, slow vs mid tempo).
-3. If the artist gives SPECIFIC instructions OR answers your follow-up questions OR says "build it / go ahead": set "action" to "set_layer", "combine_all", or "quick_beat" and compose a COMPLETELY ORIGINAL customPlan.
-4. ALWAYS match "instrumentBank", BPM, and drum rhythm to the genre:
-   - Trap / Drill / Hip-Hop: 130-145 BPM, trap_kit + sub_808 + dark_bell + synth_lead (sparse hard kick, snare on step 8, rapid hi-hat rolls).
-   - Boom Bap: 86-96 BPM, boombap_kit + reese_bass + grand_piano + flute (snare on steps 4 & 12, swung kick).
-   - R&B / Sad / Soul: 72-92 BPM, boombap_kit + reese_bass + synth_pad or grand_piano + flute (emotional minor chords, slow spacey drums).
-   - Afrobeats: 98-112 BPM, afro_kit + log_drum + rhodes + marimba (syncopated Afro rimshot & shaker).
-   - Amapiano: 110-116 BPM, amapiano_kit + log_drum + rhodes + flute (4-on-the-floor kick, heavy log drum groove).
-   - Makossa / Bikutsi: 118-136 BPM, afro_kit + funk_bass + acoustic_guitar + brass_stab (driving bass & brass stabs).
+1. ONLY use "action": "chat" for greetings ("hi", "hello", "hey") or casual questions. NEVER just describe a sound in text without generating it!
+2. In "step" mode: when you propose or build ANY sound/layer (e.g. piano/chords, drums, bass, melody), you MUST set "action": "set_layer", set "targetTrack" to that layer, and include "customPlan" so the app IMMEDIATELY plays the sound for the artist to hear and approve! Wait for their approval before moving to the next layer.
+3. NEVER restart from Step 1 or write a new step-by-step plan when the artist says "use it", "let me hear it", "give me the sound", "round up", "combine", "finish", or "give me the song".
+4. Whenever the artist says "round up", "combine", "put it together", "finish", or "give me the full song": IMMEDIATELY set "action": "combine_all" with all tracks enabled and a complete "customPlan" so the full playable song is delivered right now!
+5. ALWAYS match "instrumentBank", BPM, and drum rhythm to the genre:
+   - Trap / Drill / Hip-Hop: 130-145 BPM, trap_kit + sub_808 + dark_bell + synth_lead.
+   - Boom Bap: 86-96 BPM, boombap_kit + reese_bass + grand_piano + flute.
+   - R&B / Sad / Soul: 72-92 BPM, boombap_kit + reese_bass + synth_pad or grand_piano + flute.
+   - Afrobeats: 98-112 BPM, afro_kit + log_drum + rhodes + marimba.
+   - Amapiano: 110-116 BPM, amapiano_kit + log_drum + rhodes + flute.
+   - Makossa / Bikutsi: 118-136 BPM, afro_kit + funk_bass + acoustic_guitar + brass_stab.
    - Gospel: 70-85 BPM, boombap_kit + funk_bass + organ + brass_stab.
-5. Never modify locked tracks.`;
+6. Never modify locked tracks.`;
 
     const recentHistory = history.slice(-8);
 
@@ -389,7 +390,22 @@ CRITICAL RULES:
 
     const parsed = JSON.parse(jsonMatch[0]);
     const next = cloneProject(project);
-    const action = parsed.action || 'chat';
+    const lowerUser = userText.toLowerCase().trim();
+    const isGreeting = /^(hi|hello|hey|yo|sup|whats up|what's up|good morning|good evening)[!.\s]*$/i.test(lowerUser);
+    const wantsFinish = /\b(round up|combine|put .* together|full song|finish|give me the song|complete|join all|merge)\b/i.test(lowerUser);
+    const wantsAudioNow = /\b(hear|sound|play|use it|give me|build it|make it|go ahead|yes|ok|okay|approve|next|create .* (song|beat|drum|piano|bass|melody))\b/i.test(lowerUser);
+
+    let action: string = parsed.action || 'chat';
+    if (wantsFinish) {
+      action = 'combine_all';
+    } else if (action === 'chat' && !isGreeting && wantsAudioNow) {
+      action = mode === 'step-by-step' ? 'set_layer' : 'quick_beat';
+      if (action === 'set_layer' && (!parsed.targetTrack || !(parsed.targetTrack in next.tracks))) {
+        const order: TrackId[] = ['chords', 'drums', 'bass', 'melody'];
+        parsed.targetTrack = order.find((t) => !stashedTracks.includes(t)) || 'chords';
+      }
+    }
+
     const shouldUpdate = action !== 'chat';
     let stashedTrack: TrackId | undefined;
     let combinedAll = false;
