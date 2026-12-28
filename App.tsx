@@ -45,6 +45,7 @@ import { StudioScreen } from './src/screens/StudioScreen';
 import { ProducerScreen } from './src/screens/ProducerScreen';
 import { VocalBoothScreen } from './src/screens/VocalBoothScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
+import { AnimatedScreen, PulseRing, SpringButton } from './src/components/Motion';
 
 type TabId = 'create' | 'studio' | 'producer' | 'vocals' | 'library';
 
@@ -405,7 +406,7 @@ function MainApp() {
         </View>
 
         <View style={styles.transport}>
-          <TouchableOpacity
+          <SpringButton
             onPress={() => setSettingsOpen(true)}
             style={styles.gearBtn}
           >
@@ -414,23 +415,26 @@ function MainApp() {
               size={16}
               color={apiKey ? '#D2F865' : '#94A3B8'}
             />
-          </TouchableOpacity>
-          <TouchableOpacity
+          </SpringButton>
+          <SpringButton
             onPress={() => setActiveTab('vocals')}
             style={[styles.iconBtn, isRecording && styles.recOn]}
           >
             <Ionicons name="mic" size={16} color="#fff" />
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={togglePlay}
-            style={[styles.playPill, isPlaying && styles.playPillOn]}
-          >
-            <Ionicons
-              name={isPlaying ? 'stop' : 'play'}
-              size={15}
-              color={isPlaying ? '#fff' : '#090A0F'}
-            />
-          </TouchableOpacity>
+          </SpringButton>
+          <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+            <PulseRing active={isPlaying} color="#D2F865" size={40} />
+            <SpringButton
+              onPress={togglePlay}
+              style={[styles.playPill, isPlaying && styles.playPillOn]}
+            >
+              <Ionicons
+                name={isPlaying ? 'stop' : 'play'}
+                size={15}
+                color={isPlaying ? '#fff' : '#090A0F'}
+              />
+            </SpringButton>
+          </View>
         </View>
       </View>
 
@@ -480,106 +484,108 @@ function MainApp() {
         </View>
       </Modal>
 
-      {/* Active Screen */}
+      {/* Active Screen with Smooth Fade + Glide Transition */}
       <View style={styles.body}>
-        {activeTab === 'create' && (
-          <CreateScreen
-            activeGenre={project.genre}
-            onGenerateBeat={handleGenerateBeat}
-            onQuickRecord={() => setActiveTab('vocals')}
-          />
-        )}
-        {activeTab === 'studio' && (
-          <StudioScreen
-            project={project}
-            isPlaying={isPlaying}
-            activeStep={activeStep}
-            activeBar={activeBar}
-            onChangeProject={setProject}
-            onTogglePlay={togglePlay}
-            onOpenProducer={() => setActiveTab('producer')}
-            onTriggerDrum={(d) => beatEngineRef.current?.triggerDrum(d)}
-            onTriggerNote={(m) => beatEngineRef.current?.triggerNote(m)}
-          />
-        )}
-        {activeTab === 'producer' && (
-          <ProducerScreen
-            messages={messages}
-            mode={mode}
-            currentStage={currentStage}
-            isPlaying={isPlaying}
-            isThinking={isThinking}
-            productionProgress={productionProgress}
-            activeMsgId={activeMsgId}
-            activeBar={activeBar}
-            elapsedSec={elapsedSec}
-            totalSec={totalSec}
-            sectionName={sectionName}
-            stashedCount={stashedTracks.length}
-            onChangeMode={setMode}
-            onSendMessage={handleSendMessage}
-            onStepAction={handleStepAction}
-            onPlaySnapshot={(msgId, snap) => {
-              setActiveMsgId(msgId);
-              setProject(snap);
-              startPlayback(snap);
-            }}
-            onStopPlayback={() => {
-              setActiveMsgId(null);
-              stopPlayback();
-            }}
-            onSeekBar={(bar) => beatEngineRef.current?.seekToBar(bar)}
-            onAdjustSnapshotVolume={(snap, delta) => {
-              const clamp = (v: number) => Math.max(0.1, Math.min(1, v + delta));
-              const updated: BeatProject = {
-                ...snap,
-                tracks: {
-                  chords: { ...snap.tracks.chords, volume: clamp(snap.tracks.chords.volume) },
-                  drums: { ...snap.tracks.drums, volume: clamp(snap.tracks.drums.volume) },
-                  bass: { ...snap.tracks.bass, volume: clamp(snap.tracks.bass.volume) },
-                  melody: { ...snap.tracks.melody, volume: clamp(snap.tracks.melody.volume) },
-                },
-              };
-              setProject(updated);
-              beatEngineRef.current?.updateProject(updated);
-            }}
-            onOpenInStudio={(snap) => {
-              setProject(snap);
-              setActiveTab('studio');
-            }}
-          />
-        )}
-        {activeTab === 'vocals' && (
-          <VocalBoothScreen
-            project={project}
-            isRecording={isRecording}
-            onToggleRecord={toggleRecordVocal}
-            onUploadVocal={uploadVocal}
-            onChangeProject={setProject}
-          />
-        )}
-        {activeTab === 'library' && (
-          <LibraryScreen
-            songs={songs}
-            albums={albums}
-            currentProject={project}
-            isPlaying={isPlaying}
-            onPlaySong={handlePlaySavedSong}
-            onTogglePlay={togglePlay}
-            onSaveCurrentSong={handleSaveCurrentSong}
-            onCreateAlbum={(title, coverColor) =>
-              setAlbums((prev) => [
-                { id: `alb-${Date.now()}`, title, coverColor, coverAccent: '#D2F865', createdAt: Date.now() },
-                ...prev,
-              ])
-            }
-            onToggleFavorite={(id) =>
-              setSongs((prev) =>
-                prev.map((s) => (s.id === id ? { ...s, favorite: !s.favorite } : s))
-              )
-            }
-          />
-        )}
+        <AnimatedScreen screenKey={activeTab}>
+          {activeTab === 'create' && (
+            <CreateScreen
+              activeGenre={project.genre}
+              onGenerateBeat={handleGenerateBeat}
+              onQuickRecord={() => setActiveTab('vocals')}
+            />
+          )}
+          {activeTab === 'studio' && (
+            <StudioScreen
+              project={project}
+              isPlaying={isPlaying}
+              activeStep={activeStep}
+              activeBar={activeBar}
+              onChangeProject={setProject}
+              onTogglePlay={togglePlay}
+              onOpenProducer={() => setActiveTab('producer')}
+              onTriggerDrum={(d) => beatEngineRef.current?.triggerDrum(d)}
+              onTriggerNote={(m) => beatEngineRef.current?.triggerNote(m)}
+            />
+          )}
+          {activeTab === 'producer' && (
+            <ProducerScreen
+              messages={messages}
+              mode={mode}
+              currentStage={currentStage}
+              isPlaying={isPlaying}
+              isThinking={isThinking}
+              productionProgress={productionProgress}
+              activeMsgId={activeMsgId}
+              activeBar={activeBar}
+              elapsedSec={elapsedSec}
+              totalSec={totalSec}
+              sectionName={sectionName}
+              stashedCount={stashedTracks.length}
+              onChangeMode={setMode}
+              onSendMessage={handleSendMessage}
+              onStepAction={handleStepAction}
+              onPlaySnapshot={(msgId, snap) => {
+                setActiveMsgId(msgId);
+                setProject(snap);
+                startPlayback(snap);
+              }}
+              onStopPlayback={() => {
+                setActiveMsgId(null);
+                stopPlayback();
+              }}
+              onSeekBar={(bar) => beatEngineRef.current?.seekToBar(bar)}
+              onAdjustSnapshotVolume={(snap, delta) => {
+                const clamp = (v: number) => Math.max(0.1, Math.min(1, v + delta));
+                const updated: BeatProject = {
+                  ...snap,
+                  tracks: {
+                    chords: { ...snap.tracks.chords, volume: clamp(snap.tracks.chords.volume) },
+                    drums: { ...snap.tracks.drums, volume: clamp(snap.tracks.drums.volume) },
+                    bass: { ...snap.tracks.bass, volume: clamp(snap.tracks.bass.volume) },
+                    melody: { ...snap.tracks.melody, volume: clamp(snap.tracks.melody.volume) },
+                  },
+                };
+                setProject(updated);
+                beatEngineRef.current?.updateProject(updated);
+              }}
+              onOpenInStudio={(snap) => {
+                setProject(snap);
+                setActiveTab('studio');
+              }}
+            />
+          )}
+          {activeTab === 'vocals' && (
+            <VocalBoothScreen
+              project={project}
+              isRecording={isRecording}
+              onToggleRecord={toggleRecordVocal}
+              onUploadVocal={uploadVocal}
+              onChangeProject={setProject}
+            />
+          )}
+          {activeTab === 'library' && (
+            <LibraryScreen
+              songs={songs}
+              albums={albums}
+              currentProject={project}
+              isPlaying={isPlaying}
+              onPlaySong={handlePlaySavedSong}
+              onTogglePlay={togglePlay}
+              onSaveCurrentSong={handleSaveCurrentSong}
+              onCreateAlbum={(title, coverColor) =>
+                setAlbums((prev) => [
+                  { id: `alb-${Date.now()}`, title, coverColor, coverAccent: '#D2F865', createdAt: Date.now() },
+                  ...prev,
+                ])
+              }
+              onToggleFavorite={(id) =>
+                setSongs((prev) =>
+                  prev.map((s) => (s.id === id ? { ...s, favorite: !s.favorite } : s))
+                )
+              }
+            />
+          )}
+        </AnimatedScreen>
       </View>
 
       {/* Floating Glass Pill Bottom Nav Bar */}
@@ -588,9 +594,10 @@ function MainApp() {
           {TABS.map((tab) => {
             const active = activeTab === tab.id;
             return (
-              <TouchableOpacity
+              <SpringButton
                 key={tab.id}
                 onPress={() => setActiveTab(tab.id)}
+                scaleTo={0.9}
                 style={[styles.tabItem, active && styles.tabItemActive]}
               >
                 <Ionicons
@@ -599,7 +606,7 @@ function MainApp() {
                   color={active ? '#090A0F' : '#94A3B8'}
                 />
                 {active && <Text style={styles.tabLabelActive}>{tab.label}</Text>}
-              </TouchableOpacity>
+              </SpringButton>
             );
           })}
         </View>

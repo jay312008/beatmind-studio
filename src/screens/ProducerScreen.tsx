@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BeatProject, ChatMessage, ProducerMode, StepStage } from '../types/studio';
+import { AnimatedEntrance, LiveWaveform, SpringButton } from '../components/Motion';
 
 interface Props {
   messages: ChatMessage[];
@@ -175,7 +176,7 @@ export const ProducerScreen: React.FC<Props> = ({
           const isUser = item.role === 'user';
           const isThisPlaying = isPlaying && activeMsgId === item.id;
           return (
-            <View style={[styles.bubble, isUser ? styles.userBubble : styles.aiBubble]}>
+            <AnimatedEntrance style={[styles.bubble, isUser ? styles.userBubble : styles.aiBubble]}>
               {!isUser && (
                 <View style={styles.aiHeader}>
                   <Ionicons name="sparkles" size={12} color="#D2F865" />
@@ -188,12 +189,13 @@ export const ProducerScreen: React.FC<Props> = ({
               {!isUser && item.beatSnapshot && (
                 <View style={styles.playerCard}>
                   <View style={styles.playerTop}>
-                    <TouchableOpacity
+                    <SpringButton
                       onPress={() =>
                         isThisPlaying
                           ? onStopPlayback()
                           : onPlaySnapshot(item.id, item.beatSnapshot!)
                       }
+                      scaleTo={0.88}
                       style={[styles.playBtn, isThisPlaying && styles.playBtnOn]}
                     >
                       <Ionicons
@@ -201,7 +203,7 @@ export const ProducerScreen: React.FC<Props> = ({
                         size={16}
                         color="#090A0F"
                       />
-                    </TouchableOpacity>
+                    </SpringButton>
 
                     <View style={{ flex: 1 }}>
                       <Text style={styles.snapTitle} numberOfLines={1}>
@@ -215,19 +217,29 @@ export const ProducerScreen: React.FC<Props> = ({
 
                     {/* Volume Low / High */}
                     <View style={styles.volGroup}>
-                      <TouchableOpacity
+                      <SpringButton
                         onPress={() => onAdjustSnapshotVolume(item.beatSnapshot!, -0.15)}
                         style={styles.volBtn}
                       >
                         <Ionicons name="volume-low" size={14} color="#CBD5E1" />
-                      </TouchableOpacity>
-                      <TouchableOpacity
+                      </SpringButton>
+                      <SpringButton
                         onPress={() => onAdjustSnapshotVolume(item.beatSnapshot!, 0.15)}
                         style={styles.volBtn}
                       >
                         <Ionicons name="volume-high" size={14} color="#D2F865" />
-                      </TouchableOpacity>
+                      </SpringButton>
                     </View>
+                  </View>
+
+                  {/* Live Animated Mini-Waveform inside Chat Player */}
+                  <View style={{ marginTop: 10 }}>
+                    <LiveWaveform
+                      active={isThisPlaying}
+                      color={isThisPlaying ? '#D2F865' : '#334155'}
+                      barCount={18}
+                      maxHeight={26}
+                    />
                   </View>
 
                   {/* Full-Song Section Scrubber & Live Timer */}
@@ -303,21 +315,21 @@ export const ProducerScreen: React.FC<Props> = ({
                 item.approvalStage !== 'arranged' &&
                 item.approvalStage === currentStage && (
                   <View style={styles.actions}>
-                    <TouchableOpacity
+                    <SpringButton
                       onPress={() => onStepAction(item.approvalStage!, 'variation')}
                       style={styles.altBtn}
                     >
                       <Text style={styles.altText}>Try Another</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
+                    </SpringButton>
+                    <SpringButton
                       onPress={() => onStepAction(item.approvalStage!, 'approve')}
                       style={styles.okBtn}
                     >
                       <Text style={styles.okText}>Approve & Next →</Text>
-                    </TouchableOpacity>
+                    </SpringButton>
                   </View>
                 )}
-            </View>
+            </AnimatedEntrance>
           );
         }}
       />
@@ -331,21 +343,22 @@ export const ProducerScreen: React.FC<Props> = ({
           keyExtractor={(s) => s}
           contentContainerStyle={{ paddingHorizontal: 14, gap: 8 }}
           renderItem={({ item }) => (
-            <TouchableOpacity onPress={() => send(item)} style={styles.chip}>
+            <SpringButton onPress={() => send(item)} style={styles.chip}>
               <Text style={styles.chipText}>{item}</Text>
-            </TouchableOpacity>
+            </SpringButton>
           )}
         />
       </View>
 
       {/* Input Row with Voice Mic Button */}
       <View style={styles.inputRow}>
-        <TouchableOpacity
+        <SpringButton
           onPress={handleVoiceSpeak}
+          scaleTo={0.88}
           style={[styles.micBtn, listening && styles.micBtnOn]}
         >
           <Ionicons name="mic" size={18} color={listening ? '#090A0F' : '#FF4D6D'} />
-        </TouchableOpacity>
+        </SpringButton>
         <TextInput
           value={input}
           onChangeText={setInput}
@@ -355,9 +368,9 @@ export const ProducerScreen: React.FC<Props> = ({
           onSubmitEditing={() => send()}
           returnKeyType="send"
         />
-        <TouchableOpacity onPress={() => send()} style={styles.sendBtn}>
+        <SpringButton onPress={() => send()} scaleTo={0.88} style={styles.sendBtn}>
           <Ionicons name="arrow-up" size={20} color="#090A0F" />
-        </TouchableOpacity>
+        </SpringButton>
       </View>
     </KeyboardAvoidingView>
   );

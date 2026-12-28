@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BeatProject } from '../types/studio';
+import { LiveWaveform, PulseRing, SpringButton } from '../components/Motion';
 
 interface Props {
   project: BeatProject;
@@ -18,8 +19,6 @@ const FX_PRESETS = [
   { id: 'raw', name: 'Raw Dry', desc: 'Zero pitch correction', tune: 0, color: '#FF4D6D' },
 ];
 
-const WAVE_BARS = [14, 28, 42, 20, 54, 34, 64, 26, 48, 70, 38, 52, 24, 60, 30, 44, 18, 36, 22, 16];
-
 export const VocalBoothScreen: React.FC<Props> = ({
   project,
   isRecording,
@@ -31,11 +30,13 @@ export const VocalBoothScreen: React.FC<Props> = ({
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* BandLab-inspired Live Waveform Stage */}
+      {/* BandLab-inspired Live Animated Waveform Stage */}
       <View style={styles.waveStage}>
         <View style={styles.stageTop}>
           <View>
-            <Text style={styles.stageLabel}>VOICE TRACK</Text>
+            <Text style={styles.stageLabel}>
+              {isRecording ? '● RECORDING LIVE' : 'VOICE TRACK'}
+            </Text>
             <Text style={styles.stageTitle}>
               {project.vocal.name || 'Ready to Record'}
             </Text>
@@ -48,35 +49,33 @@ export const VocalBoothScreen: React.FC<Props> = ({
         </View>
 
         <View style={styles.waveform}>
-          {WAVE_BARS.map((h, i) => (
-            <View
-              key={i}
-              style={[
-                styles.waveBar,
-                {
-                  height: isRecording ? Math.min(76, h + (i % 3) * 10) : h,
-                  backgroundColor: isRecording ? '#FF4D6D' : '#9D4EDD',
-                },
-              ]}
-            />
-          ))}
+          <LiveWaveform
+            active={isRecording}
+            color={isRecording ? '#FF4D6D' : '#9D4EDD'}
+            barCount={24}
+            maxHeight={82}
+          />
         </View>
 
-        {/* Centered BandLab-style Red Record Transport */}
+        {/* Centered BandLab-style Pulsing Red Record Transport */}
         <View style={styles.transportRow}>
-          <TouchableOpacity onPress={onUploadVocal} style={styles.sideBtn}>
+          <SpringButton onPress={onUploadVocal} style={styles.sideBtn}>
             <Ionicons name="cloud-upload-outline" size={20} color="#CBD5E1" />
             <Text style={styles.sideBtnText}>BandLab</Text>
-          </TouchableOpacity>
+          </SpringButton>
 
-          <TouchableOpacity
-            onPress={onToggleRecord}
-            style={[styles.recOrb, isRecording && styles.recOrbActive]}
-          >
-            <View style={[styles.recInner, isRecording && styles.recSquare]} />
-          </TouchableOpacity>
+          <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+            <PulseRing active={isRecording} color="#FF4D6D" size={76} />
+            <SpringButton
+              onPress={onToggleRecord}
+              scaleTo={0.88}
+              style={[styles.recOrb, isRecording && styles.recOrbActive]}
+            >
+              <View style={[styles.recInner, isRecording && styles.recSquare]} />
+            </SpringButton>
+          </View>
 
-          <TouchableOpacity
+          <SpringButton
             onPress={() =>
               onChangeProject({
                 ...project,
@@ -91,11 +90,11 @@ export const VocalBoothScreen: React.FC<Props> = ({
               color={project.vocal.muted ? '#FF4D6D' : '#D2F865'}
             />
             <Text style={styles.sideBtnText}>{project.vocal.muted ? 'Muted' : 'Monitor'}</Text>
-          </TouchableOpacity>
+          </SpringButton>
         </View>
       </View>
 
-      {/* AutoPitch™ / FX Presets (BandLab Image 9 inspired) */}
+      {/* AutoPitch™ / FX Presets */}
       <Text style={styles.sectionTitle}>AUTOPITCH™ & VOCAL FX</Text>
       <ScrollView
         horizontal
@@ -105,7 +104,7 @@ export const VocalBoothScreen: React.FC<Props> = ({
         {FX_PRESETS.map((p) => {
           const active = selectedPreset === p.id;
           return (
-            <TouchableOpacity
+            <SpringButton
               key={p.id}
               onPress={() => {
                 setSelectedPreset(p.id);
@@ -120,7 +119,7 @@ export const VocalBoothScreen: React.FC<Props> = ({
               <Text style={styles.presetName}>{p.name}</Text>
               <Text style={styles.presetDesc}>{p.desc}</Text>
               <Text style={[styles.presetTune, { color: p.color }]}>Tune {p.tune}%</Text>
-            </TouchableOpacity>
+            </SpringButton>
           );
         })}
       </ScrollView>
