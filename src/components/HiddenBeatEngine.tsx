@@ -12,6 +12,7 @@ export interface StepTelemetry {
   sectionName?: string;
   elapsedSec?: number;
   totalSec?: number;
+  energy?: number;
 }
 
 export interface BeatEngineHandle {

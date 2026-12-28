@@ -130,44 +130,38 @@ export const LiveWaveform: React.FC<{
   color: string;
   barCount?: number;
   maxHeight?: number;
-}> = ({ active, color, barCount = 22, maxHeight = 74 }) => {
+  level?: number; // 0..1 real audio/beat energy
+}> = ({ active, color, barCount = 22, maxHeight = 74, level }) => {
   const anims = useRef(
-    Array.from({ length: barCount }, (_, i) => new Animated.Value(0.2 + (i % 5) * 0.12))
+    Array.from({ length: barCount }, () => new Animated.Value(0.12))
   ).current;
 
   useEffect(() => {
-    const loops = anims.map((val, i) => {
+    const center = (barCount - 1) / 2;
+    const animations = anims.map((val, i) => {
       if (!active) {
         return Animated.timing(val, {
-          toValue: 0.18 + ((i * 7) % 5) * 0.08,
-          duration: 400,
+          toValue: 0.1,
+          duration: 240,
           useNativeDriver: true,
         });
       }
-      const dur = 260 + (i % 6) * 75;
-      const peak = 0.55 + ((i * 13) % 5) * 0.11;
-      const low = 0.14 + (i % 3) * 0.08;
-      return Animated.loop(
-        Animated.sequence([
-          Animated.timing(val, {
-            toValue: peak,
-            duration: dur,
-            easing: Easing.inOut(Easing.sin),
-            useNativeDriver: true,
-          }),
-          Animated.timing(val, {
-            toValue: low,
-            duration: dur + 60,
-            easing: Easing.inOut(Easing.sin),
-            useNativeDriver: true,
-          }),
-        ])
+      const dist = 1 - Math.abs(i - center) / Math.max(1, center);
+      const jitter = 0.72 + ((i * 17 + Math.round((level ?? 0.5) * 100)) % 5) * 0.08;
+      const target = Math.max(
+        0.1,
+        Math.min(1, (level !== undefined ? level : 0.45) * (0.45 + 0.55 * dist) * jitter)
       );
+      return Animated.timing(val, {
+        toValue: target,
+        duration: 95,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      });
     });
 
-    loops.forEach((l) => l.start());
-    return () => loops.forEach((l) => l.stop());
-  }, [active, anims]);
+    Animated.parallel(animations).start();
+  }, [active, level, anims, barCount]);
 
   return (
     <View style={[styles.waveWrap, { height: maxHeight }]}>

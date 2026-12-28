@@ -28,6 +28,7 @@ interface Props {
   elapsedSec: number;
   totalSec: number;
   sectionName: string;
+  beatEnergy: number;
   stashedCount: number;
   onChangeMode: (mode: ProducerMode) => void;
   onSendMessage: (text: string) => void;
@@ -58,6 +59,7 @@ export const ProducerScreen: React.FC<Props> = ({
   elapsedSec,
   totalSec,
   sectionName,
+  beatEnergy,
   stashedCount,
   onChangeMode,
   onSendMessage,
@@ -233,19 +235,22 @@ export const ProducerScreen: React.FC<Props> = ({
                     </View>
                   </View>
 
-                  {/* Live Animated Mini-Waveform inside Chat Player */}
+                  {/* Real Sound-Reactive Waveform inside Chat Player */}
                   <View style={{ marginTop: 10 }}>
                     <LiveWaveform
                       active={isThisPlaying}
+                      level={beatEnergy}
                       color={isThisPlaying ? '#D2F865' : '#334155'}
                       barCount={18}
                       maxHeight={26}
                     />
                   </View>
 
-                  {/* Full-Song Section Scrubber & Live Timer */}
+                  {/* Smooth Draggable / Tappable Timeline Progress Bar + Live Timer */}
                   {(() => {
                     const snapDur = item.beatSnapshot!.durationSeconds || 150;
+                    const dur = isThisPlaying && totalSec > 0 ? totalSec : snapDur;
+                    const pct = isThisPlaying && dur > 0 ? Math.min(100, (elapsedSec / dur) * 100) : 0;
                     const fmt = (s: number) =>
                       `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
                     const sections = item.beatSnapshot!.arrangement || [
@@ -254,37 +259,54 @@ export const ProducerScreen: React.FC<Props> = ({
                       { name: 'Hook', bars: 16, tracks: ['chords', 'drums', 'bass', 'melody'] },
                       { name: 'Outro', bars: 8, tracks: ['chords'] },
                     ];
-                    let barOffset = 0;
+                    const totalBarsCount = sections.reduce((sum, s) => sum + s.bars, 0);
                     return (
                       <View style={{ marginTop: 10 }}>
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
                           <Text style={{ color: '#D2F865', fontSize: 10, fontWeight: '800' }}>
                             {isThisPlaying ? sectionName.toUpperCase() : 'FULL ARRANGEMENT'}
                           </Text>
                           <Text style={{ color: '#94A3B8', fontSize: 10, fontWeight: '700' }}>
-                            {isThisPlaying ? fmt(elapsedSec) : '0:00'} / {fmt(isThisPlaying && totalSec > 0 ? totalSec : snapDur)}
+                            {isThisPlaying ? fmt(elapsedSec) : '0:00'} / {fmt(dur)}
                           </Text>
                         </View>
-                        <View style={styles.barRow}>
-                          {sections.map((sec, idx) => {
-                            const startBar = barOffset;
-                            barOffset += sec.bars;
-                            const isCurrentSec = isThisPlaying && sectionName === sec.name;
-                            return (
-                              <TouchableOpacity
-                                key={`${sec.name}-${idx}`}
-                                onPress={() => {
-                                  if (!isThisPlaying) onPlaySnapshot(item.id, item.beatSnapshot!);
-                                  onSeekBar(startBar);
-                                }}
-                                style={[
-                                  styles.barSeg,
-                                  { flex: Math.max(1, sec.bars / 4) },
-                                  isCurrentSec && styles.barSegActive,
-                                ]}
-                              />
-                            );
-                          })}
+                        {/* Interactive Draggable / Tappable Progress Bar */}
+                        <View
+                          onStartShouldSetResponder={() => true}
+                          onMoveShouldSetResponder={() => true}
+                          onResponderGrant={(e) => {
+                            const x = e.nativeEvent.locationX;
+                            const ratio = Math.max(0, Math.min(1, x / 220));
+                            if (!isThisPlaying) onPlaySnapshot(item.id, item.beatSnapshot!);
+                            onSeekBar(Math.floor(ratio * totalBarsCount));
+                          }}
+                          onResponderMove={(e) => {
+                            const x = e.nativeEvent.locationX;
+                            const ratio = Math.max(0, Math.min(1, x / 220));
+                            onSeekBar(Math.floor(ratio * totalBarsCount));
+                          }}
+                          style={{
+                            height: 22,
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <View style={{ height: 6, borderRadius: 3, backgroundColor: '#1E2336', overflow: 'hidden' }}>
+                            <View style={{ height: '100%', width: `${pct}%`, backgroundColor: '#D2F865' }} />
+                          </View>
+                          <View
+                            pointerEvents="none"
+                            style={{
+                              position: 'absolute',
+                              left: `${Math.max(0, Math.min(96, pct))}%`,
+                              width: 14,
+                              height: 14,
+                              borderRadius: 7,
+                              backgroundColor: '#D2F865',
+                              borderWidth: 2,
+                              borderColor: '#090A0F',
+                              marginLeft: -7,
+                            }}
+                          />
                         </View>
                       </View>
                     );

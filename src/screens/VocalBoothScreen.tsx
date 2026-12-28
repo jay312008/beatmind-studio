@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BeatProject } from '../types/studio';
 import { LiveWaveform, PulseRing, SpringButton } from '../components/Motion';
@@ -27,6 +27,56 @@ export const VocalBoothScreen: React.FC<Props> = ({
   onChangeProject,
 }) => {
   const [selectedPreset, setSelectedPreset] = useState('clean');
+  const [micLevel, setMicLevel] = useState(0);
+
+  useEffect(() => {
+    if (!isRecording || Platform.OS !== 'web' || typeof navigator === 'undefined') {
+      setMicLevel(0);
+      return;
+    }
+    let raf = 0;
+    let stream: MediaStream | null = null;
+    let ac: AudioContext | null = null;
+    let cancelled = false;
+
+    navigator.mediaDevices
+      ?.getUserMedia({ audio: true })
+      .then((s) => {
+        if (cancelled) {
+          s.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        stream = s;
+        const AC = (window as any).AudioContext || (window as any).webkitAudioContext;
+        ac = new AC();
+        const src = ac!.createMediaStreamSource(s);
+        const analyser = ac!.createAnalyser();
+        analyser.fftSize = 256;
+        src.connect(analyser);
+        const buf = new Uint8Array(analyser.frequencyBinCount);
+        const sample = () => {
+          if (cancelled) return;
+          analyser.getByteTimeDomainData(buf);
+          let sum = 0;
+          for (let i = 0; i < buf.length; i++) {
+            const v = (buf[i] - 128) / 128;
+            sum += v * v;
+          }
+          const rms = Math.sqrt(sum / buf.length);
+          setMicLevel(Math.min(1, rms * 4.5));
+          raf = requestAnimationFrame(sample);
+        };
+        sample();
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      if (raf) cancelAnimationFrame(raf);
+      stream?.getTracks().forEach((t) => t.stop());
+      ac?.close().catch(() => {});
+    };
+  }, [isRecording]);
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -51,6 +101,7 @@ export const VocalBoothScreen: React.FC<Props> = ({
         <View style={styles.waveform}>
           <LiveWaveform
             active={isRecording}
+            level={micLevel}
             color={isRecording ? '#FF4D6D' : '#9D4EDD'}
             barCount={24}
             maxHeight={82}

@@ -273,6 +273,7 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
     const stepDur = (60 / (project.bpm || 104)) / 4;
     const allow = (id) => !arrInfo.allowedTracks || arrInfo.allowedTracks.includes(id);
 
+    let stepEnergy = 0.08;
     // 1. Chords / Piano
     if (isTrackAudible('chords') && allow('chords')) {
       const vol = project.tracks.chords.volume;
@@ -280,6 +281,7 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
         ? !!cp.chordRhythm[stepInBar]
         : (stepInBar === 0 || (genre === 'afrobeats' && stepInBar === 6) || (genre === 'amapiano' && stepInBar === 10));
       if (shouldHit) {
+        stepEnergy += 0.25 * vol;
         const oct = (cp && typeof cp.chordOctave === 'number') ? cp.chordOctave : 0;
         const baseMidi = 60 + oct + rootOffset;
         const root = baseMidi + scale[deg % 7];
@@ -299,10 +301,10 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
       const rimArr = (cp && Array.isArray(cp.rim) && cp.rim.length === 16) ? cp.rim : d.r;
       const hatArr = (cp && Array.isArray(cp.hat) && cp.hat.length === 16) ? cp.hat : d.h;
       const shakerArr = (cp && Array.isArray(cp.shaker) && cp.shaker.length === 16) ? cp.shaker : d.s;
-      if (kickArr[stepInBar]) playKick(now, vol, bank.drums);
-      if (rimArr[stepInBar]) playRim(now, vol, bank.drums);
-      if (hatArr[stepInBar]) playHat(now, vol, bank.drums);
-      if (shakerArr[stepInBar]) playShaker(now, vol, stepInBar % 4 === 0);
+      if (kickArr[stepInBar]) { playKick(now, vol, bank.drums); stepEnergy += 0.45 * vol; }
+      if (rimArr[stepInBar]) { playRim(now, vol, bank.drums); stepEnergy += 0.32 * vol; }
+      if (hatArr[stepInBar]) { playHat(now, vol, bank.drums); stepEnergy += 0.14 * vol; }
+      if (shakerArr[stepInBar]) { playShaker(now, vol, stepInBar % 4 === 0); stepEnergy += 0.1 * vol; }
     }
 
     // 3. Bass / Log Drum
@@ -315,8 +317,10 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
       const bassArr = (cp && Array.isArray(cp.bassSteps) && cp.bassSteps.length === 16) ? cp.bassSteps : null;
       if (bank.bass === 'log_drum' && logArr[stepInBar]) {
         playLogDrum(now, bassRoot + 12, vol);
+        stepEnergy += 0.35 * vol;
       } else if (bassArr ? bassArr[stepInBar] : (stepInBar === 0 || stepInBar === 6 || stepInBar === 10)) {
         playBass(now, bassRoot, stepDur * 3.2, vol, bank.bass);
+        stepEnergy += 0.3 * vol;
       }
     }
 
@@ -329,6 +333,7 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
         if (typeof mDeg === 'number' && mDeg >= 0) {
           const midi = 72 + melOct + rootOffset + scale[Math.round(mDeg) % 7];
           playPluck(now, midi, vol, bank.lead);
+          stepEnergy += 0.2 * vol;
         }
       } else {
         const melodySteps = [0, 3, 6, 10, 14];
@@ -337,12 +342,14 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
           const noteDeg = (deg + idx * 2 + (project.tracks.melody.variation || 0)) % 7;
           const midi = 72 + melOct + rootOffset + scale[noteDeg];
           playPluck(now, midi, vol, bank.lead);
+          stepEnergy += 0.2 * vol;
         }
       }
     }
 
     const elapsedSec = Math.floor(stepIndex * stepDur);
     const totalSec = Math.floor(totalSteps * stepDur);
+    const energy = Math.min(1, stepEnergy);
 
     if (window.ReactNativeWebView) {
       window.ReactNativeWebView.postMessage(JSON.stringify({
@@ -353,7 +360,8 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
         totalBars: arrInfo.totalBars,
         sectionName: arrInfo.sectionName,
         elapsedSec,
-        totalSec
+        totalSec,
+        energy
       }));
     }
 

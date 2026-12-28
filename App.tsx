@@ -107,6 +107,7 @@ function MainApp() {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [totalSec, setTotalSec] = useState(0);
   const [sectionName, setSectionName] = useState('Intro');
+  const [beatEnergy, setBeatEnergy] = useState(0);
   const [activeMsgId, setActiveMsgId] = useState<string | null>(null);
   const [stashedTracks, setStashedTracks] = useState<('chords' | 'drums' | 'bass' | 'melody')[]>([]);
   const [isThinking, setIsThinking] = useState(false);
@@ -419,6 +420,7 @@ function MainApp() {
           if (telemetry?.elapsedSec !== undefined) setElapsedSec(telemetry.elapsedSec);
           if (telemetry?.totalSec !== undefined) setTotalSec(telemetry.totalSec);
           if (telemetry?.sectionName) setSectionName(telemetry.sectionName);
+          if (telemetry?.energy !== undefined) setBeatEnergy(telemetry.energy);
         }}
       />
 
@@ -552,6 +554,7 @@ function MainApp() {
               elapsedSec={elapsedSec}
               totalSec={totalSec}
               sectionName={sectionName}
+              beatEnergy={beatEnergy}
               stashedCount={stashedTracks.length}
               onChangeMode={setMode}
               onSendMessage={handleSendMessage}
@@ -620,7 +623,7 @@ function MainApp() {
         </AnimatedScreen>
       </View>
 
-      {/* Floating Glass Pill Bottom Nav Bar */}
+      {/* Fixed Uniform Floating Pill Bottom Nav Bar */}
       <View style={styles.floatingNavWrap} pointerEvents="box-none">
         <View style={styles.tabBar}>
           {TABS.map((tab) => {
@@ -629,15 +632,19 @@ function MainApp() {
               <SpringButton
                 key={tab.id}
                 onPress={() => setActiveTab(tab.id)}
-                scaleTo={0.9}
-                style={[styles.tabItem, active && styles.tabItemActive]}
+                scaleTo={0.92}
+                style={styles.tabItem}
               >
-                <Ionicons
-                  name={tab.icon}
-                  size={19}
-                  color={active ? '#090A0F' : '#94A3B8'}
-                />
-                {active && <Text style={styles.tabLabelActive}>{tab.label}</Text>}
+                <View style={[styles.tabIconPill, active && styles.tabIconPillActive]}>
+                  <Ionicons
+                    name={tab.icon}
+                    size={18}
+                    color={active ? '#090A0F' : '#94A3B8'}
+                  />
+                </View>
+                <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
+                  {tab.label}
+                </Text>
               </SpringButton>
             );
           })}
@@ -694,36 +701,40 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   floatingNavWrap: {
     position: 'absolute',
-    left: 14,
-    right: 14,
-    bottom: 12,
+    left: 12,
+    right: 12,
+    bottom: 10,
     alignItems: 'center',
   },
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: '#151824EE',
-    borderRadius: 999,
-    padding: 5,
+    backgroundColor: '#121520F2',
+    borderRadius: 24,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
     borderWidth: 1,
-    borderColor: '#272C40',
+    borderColor: '#252A3D',
     width: '100%',
-    justifyContent: 'space-between',
     alignItems: 'center',
   },
   tabItem: {
     flex: 1,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 10,
-    borderRadius: 999,
+    gap: 3,
   },
-  tabItemActive: {
+  tabIconPill: {
+    width: 46,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabIconPillActive: {
     backgroundColor: '#D2F865',
-    flex: 1.5,
   },
-  tabLabelActive: { color: '#090A0F', fontSize: 11, fontWeight: '900' },
+  tabLabel: { color: '#64748B', fontSize: 10, fontWeight: '700' },
+  tabLabelActive: { color: '#D2F865', fontSize: 10, fontWeight: '900' },
   gearBtn: {
     width: 36,
     height: 36,
