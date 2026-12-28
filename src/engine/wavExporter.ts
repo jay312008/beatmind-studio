@@ -13,19 +13,117 @@ function midiToFreq(m: number) {
   return 440 * Math.pow(2, (m - 69) / 12);
 }
 
-function encodeWav(buffer: AudioBuffer): Blob {
+function toUtf8Bytes(str: string): Uint8Array {
+  return new TextEncoder().encode(str);
+}
+
+function buildId3TextFrame(frameId: string, text: string): Uint8Array {
+  const txtBytes = toUtf8Bytes(text);
+  const payload = new Uint8Array(1 + txtBytes.length);
+  payload[0] = 3; // UTF-8 encoding
+  payload.set(txtBytes, 1);
+
+  const frame = new Uint8Array(10 + payload.length);
+  for (let i = 0; i < 4; i++) frame[i] = frameId.charCodeAt(i);
+  const view = new DataView(frame.buffer);
+  view.setUint32(4, payload.length, false);
+  frame.set(payload, 10);
+  return frame;
+}
+
+function buildId3ApicFrame(mimeType: string, imgBytes: Uint8Array): Uint8Array {
+  const mimeBytes = toUtf8Bytes(mimeType);
+  // [encoding(1)=0] + mime + [0] + [picType(1)=3 front cover] + [desc 0] + imgBytes
+  const payloadLen = 1 + mimeBytes.length + 1 + 1 + 1 + imgBytes.length;
+  const payload = new Uint8Array(payloadLen);
+  let p = 0;
+  payload[p++] = 0;
+  payload.set(mimeBytes, p);
+  p += mimeBytes.length;
+  payload[p++] = 0;
+  payload[p++] = 3; // Cover (front)
+  payload[p++] = 0; // empty description
+  payload.set(imgBytes, p);
+
+  const frame = new Uint8Array(10 + payload.length);
+  'APIC'.split('').forEach((c, i) => (frame[i] = c.charCodeAt(0)));
+  const view = new DataView(frame.buffer);
+  view.setUint32(4, payload.length, false);
+  frame.set(payload, 10);
+  return frame;
+}
+
+function buildId3v23Tag(title: string, artist: string, cover?: { mime: string; bytes: Uint8Array } | null): Uint8Array {
+  const frames: Uint8Array[] = [
+    buildId3TextFrame('TIT2', title),
+    buildId3TextFrame('TPE1', artist || 'Kickwise'),
+  ];
+  if (cover && cover.bytes.length > 0) {
+    frames.push(buildId3ApicFrame(cover.mime, cover.bytes));
+  }
+  const bodySize = frames.reduce((s, f) => s + f.length, 0);
+  const tag = new Uint8Array(10 + bodySize);
+  tag[0] = 0x49; // 'I'
+  tag[1] = 0x44; // 'D'
+  tag[2] = 0x33; // '3'
+  tag[3] = 3;    // ID3v2.3
+  tag[4] = 0;
+  tag[5] = 0;
+  // Syncsafe 28-bit size
+  tag[6] = (bodySize >> 21) & 0x7f;
+  tag[7] = (bodySize >> 14) & 0x7f;
+  tag[8] = (bodySize >> 7) & 0x7f;
+  tag[9] = bodySize & 0x7f;
+
+  let offset = 10;
+  for (const f of frames) {
+    tag.set(f, offset);
+    offset += f.length;
+  }
+  return tag;
+}
+
+async function fetchCoverBytes(uri?: string | null): Promise<{ mime: string; bytes: Uint8Array } | null> {
+  if (!uri) return null;
+  try {
+    const res = await fetch(uri);
+    const blob = await res.blob();
+    const ab = await blob.arrayBuffer();
+    return {
+      mime: blob.type || 'image/jpeg',
+      bytes: new Uint8Array(ab),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function encodeWavWithMetadata(
+  buffer: AudioBuffer,
+  title: string,
+  artist: string,
+  cover?: { mime: string; bytes: Uint8Array } | null
+): Blob {
   const numCh = buffer.numberOfChannels;
   const sampleRate = buffer.sampleRate;
   const samples = buffer.length;
   const dataSize = samples * numCh * 2;
-  const ab = new ArrayBuffer(44 + dataSize);
+
+  const id3Tag = buildId3v23Tag(title, artist, cover);
+  const id3Pad = id3Tag.length % 2;
+  const id3ChunkSize = 8 + id3Tag.length + id3Pad;
+
+  const totalFileSize = 44 + dataSize + id3ChunkSize;
+  const ab = new ArrayBuffer(totalFileSize);
   const view = new DataView(ab);
+  const u8 = new Uint8Array(ab);
 
   const writeStr = (off: number, s: string) => {
     for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
   };
+
   writeStr(0, 'RIFF');
-  view.setUint32(4, 36 + dataSize, true);
+  view.setUint32(4, totalFileSize - 8, true);
   writeStr(8, 'WAVE');
   writeStr(12, 'fmt ');
   view.setUint32(16, 16, true);
@@ -46,23 +144,34 @@ function encodeWav(buffer: AudioBuffer): Blob {
       offset += 2;
     }
   }
+
+  // Append RIFF 'id3 ' chunk with Title, Artist & Cover Image (APIC)
+  writeStr(offset, 'id3 ');
+  view.setUint32(offset + 4, id3Tag.length, true);
+  u8.set(id3Tag, offset + 8);
+
   return new Blob([ab], { type: 'audio/wav' });
 }
 
 /**
- * Renders the current beat offline via OfflineAudioContext and triggers a real .wav download on web.
+ * Renders the beat offline and downloads a .wav file with embedded Song Title & Cover Image metadata.
  */
-export async function downloadBeatAsWav(project: BeatProject, filename?: string): Promise<boolean> {
+export async function downloadBeatAsWav(
+  project: BeatProject,
+  title?: string,
+  coverImageUri?: string | null
+): Promise<boolean> {
   if (Platform.OS !== 'web' || typeof window === 'undefined') {
     return false;
   }
   const OAC = (window as any).OfflineAudioContext || (window as any).webkitOfflineAudioContext;
   if (!OAC) return false;
 
+  const songTitle = (title || project.title || 'Kickwise Track').trim();
   const sampleRate = 22050;
   const bpm = project.bpm || 100;
   const stepDur = (60 / bpm) / 4;
-  const totalBars = 16; // 16-bar crisp WAV export (~35-45s)
+  const totalBars = 16;
   const totalSteps = totalBars * 16;
   const durationSec = totalSteps * stepDur + 0.5;
 
@@ -132,12 +241,16 @@ export async function downloadBeatAsWav(project: BeatProject, filename?: string)
     }
   }
 
-  const rendered: AudioBuffer = await ctx.startRendering();
-  const blob = encodeWav(rendered);
+  const [rendered, cover] = await Promise.all([
+    ctx.startRendering() as Promise<AudioBuffer>,
+    fetchCoverBytes(coverImageUri || project.coverImageUri),
+  ]);
+
+  const blob = encodeWavWithMetadata(rendered, songTitle, project.artist || 'You', cover);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${(filename || project.title || 'kickwise-beat').replace(/[^a-z0-9-_]/gi, '_')}.wav`;
+  a.download = `${songTitle.replace(/[^a-z0-9-_ ]/gi, '_')}.wav`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

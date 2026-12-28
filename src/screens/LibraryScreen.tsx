@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import {
   Alert,
+  Image,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,6 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { Album, BeatProject, SavedSong } from '../types/studio';
 import { downloadBeatAsWav } from '../engine/wavExporter';
@@ -20,7 +23,12 @@ interface Props {
   isPlaying: boolean;
   onPlaySong: (song: SavedSong) => void;
   onTogglePlay: () => void;
-  onSaveCurrentSong: (title: string, albumId: string | null, coverColor: string) => void;
+  onSaveCurrentSong: (
+    title: string,
+    albumId: string | null,
+    coverColor: string,
+    coverImageUri?: string | null
+  ) => void;
   onCreateAlbum: (title: string, coverColor: string) => void;
   onToggleFavorite: (songId: string) => void;
 }
@@ -49,7 +57,40 @@ export const LibraryScreen: React.FC<Props> = ({
   const [newTitle, setNewTitle] = useState(currentProject.title);
   const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(albums[0]?.id ?? null);
   const [selectedColor, setSelectedColor] = useState(COVER_COLORS[0]);
+  const [coverImageUri, setCoverImageUri] = useState<string | null>(null);
   const [newAlbumTitle, setNewAlbumTitle] = useState('');
+
+  const pickCoverImage = async () => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.onchange = () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') {
+            setCoverImageUri(reader.result);
+          }
+        };
+        reader.readAsDataURL(file);
+      };
+      input.click();
+      return;
+    }
+    try {
+      const res = await DocumentPicker.getDocumentAsync({
+        type: ['image/*'],
+        copyToCacheDirectory: true,
+      });
+      if (!res.canceled && res.assets?.[0]?.uri) {
+        setCoverImageUri(res.assets[0].uri);
+      }
+    } catch {
+      Alert.alert('Image Error', 'Could not load image.');
+    }
+  };
 
   const filteredSongs = songs.filter(
     (s) =>
@@ -139,8 +180,12 @@ export const LibraryScreen: React.FC<Props> = ({
                 onPress={() => openPlayer(song)}
                 style={styles.songRow}
               >
-                <View style={[styles.songArt, { backgroundColor: song.coverColor }]}>
-                  <Ionicons name="disc" size={24} color="#090A0F" />
+                <View style={[styles.songArt, { backgroundColor: song.coverColor, overflow: 'hidden' }]}>
+                  {song.coverImageUri ? (
+                    <Image source={{ uri: song.coverImageUri }} style={{ width: '100%', height: '100%' }} />
+                  ) : (
+                    <Ionicons name="disc" size={24} color="#090A0F" />
+                  )}
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.songTitle}>{song.title}</Text>
@@ -239,8 +284,12 @@ export const LibraryScreen: React.FC<Props> = ({
 
             {/* Circular Vinyl Cover Art */}
             <View style={[styles.playerArtOuter, { borderColor: activeSong.coverColor }]}>
-              <View style={[styles.playerArtInner, { backgroundColor: activeSong.coverColor }]}>
-                <Ionicons name="musical-notes" size={62} color="#090A0F" />
+              <View style={[styles.playerArtInner, { backgroundColor: activeSong.coverColor, overflow: 'hidden' }]}>
+                {activeSong.coverImageUri ? (
+                  <Image source={{ uri: activeSong.coverImageUri }} style={{ width: '100%', height: '100%' }} />
+                ) : (
+                  <Ionicons name="musical-notes" size={62} color="#090A0F" />
+                )}
               </View>
             </View>
 
@@ -253,7 +302,7 @@ export const LibraryScreen: React.FC<Props> = ({
             {/* Lyrics Preview */}
             <View style={styles.lyricsBox}>
               <Text style={styles.lyricsText} numberOfLines={3}>
-                {activeSong.lyrics}
+                {activeSong.lyrics || 'No lyrics added yet.'}
               </Text>
             </View>
 
@@ -292,7 +341,11 @@ export const LibraryScreen: React.FC<Props> = ({
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={async () => {
-                  const ok = await downloadBeatAsWav(currentProject, activeSong.title);
+                  const ok = await downloadBeatAsWav(
+                    currentProject,
+                    activeSong.title,
+                    activeSong.coverImageUri
+                  );
                   if (!ok) {
                     Alert.alert('Download', `"${activeSong.title}.wav" export is ready on Web/Chrome.`);
                   }
@@ -305,45 +358,70 @@ export const LibraryScreen: React.FC<Props> = ({
         )}
       </Modal>
 
-      {/* SAVE SONG MODAL (with Album Picker + Generate Cover Art) */}
+      {/* SAVE SONG MODAL (with Song Name + Upload Cover Image + Album Picker) */}
       <Modal visible={saveModal} transparent animationType="fade">
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Save Song to Library</Text>
+            <Text style={styles.modalLabel}>SONG NAME (EMBEDDED IN DOWNLOAD)</Text>
             <TextInput
               value={newTitle}
               onChangeText={setNewTitle}
-              placeholder="Song title..."
+              placeholder="Enter song name..."
               placeholderTextColor="#64748B"
               style={styles.modalInput}
             />
 
-            {/* Cover Art Preview + Generate Button */}
+            {/* Cover Art Preview + Upload Image Button */}
+            <Text style={styles.modalLabel}>COVER ART (EMBEDDED IN DOWNLOAD)</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-              <View style={[styles.songArt, { backgroundColor: selectedColor, width: 58, height: 58 }]}>
-                <Ionicons name="disc" size={28} color="#090A0F" />
-              </View>
-              <TouchableOpacity
-                onPress={() => {
-                  const next = COVER_COLORS[Math.floor(Math.random() * COVER_COLORS.length)];
-                  setSelectedColor(next);
-                }}
-                style={{
-                  flex: 1,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6,
-                  backgroundColor: '#1E2233',
-                  paddingVertical: 12,
-                  borderRadius: 12,
-                }}
+              <View
+                style={[
+                  styles.songArt,
+                  { backgroundColor: selectedColor, width: 62, height: 62, overflow: 'hidden' },
+                ]}
               >
-                <Ionicons name="sparkles" size={15} color="#D2F865" />
-                <Text style={{ color: '#D2F865', fontWeight: '800', fontSize: 12 }}>
-                  Generate Cover Art
-                </Text>
-              </TouchableOpacity>
+                {coverImageUri ? (
+                  <Image source={{ uri: coverImageUri }} style={{ width: '100%', height: '100%' }} />
+                ) : (
+                  <Ionicons name="disc" size={28} color="#090A0F" />
+                )}
+              </View>
+              <View style={{ flex: 1, gap: 6 }}>
+                <TouchableOpacity
+                  onPress={pickCoverImage}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    backgroundColor: '#D2F865',
+                    paddingVertical: 10,
+                    borderRadius: 12,
+                  }}
+                >
+                  <Ionicons name="image-outline" size={16} color="#090A0F" />
+                  <Text style={{ color: '#090A0F', fontWeight: '900', fontSize: 12 }}>
+                    {coverImageUri ? 'Change Image' : 'Upload Cover Image'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => {
+                    setCoverImageUri(null);
+                    setSelectedColor(COVER_COLORS[Math.floor(Math.random() * COVER_COLORS.length)]);
+                  }}
+                  style={{
+                    alignItems: 'center',
+                    paddingVertical: 6,
+                    borderRadius: 10,
+                    backgroundColor: '#1E2233',
+                  }}
+                >
+                  <Text style={{ color: '#94A3B8', fontWeight: '700', fontSize: 11 }}>
+                    Random Color Cover
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
             {/* Album Picker */}
@@ -386,7 +464,12 @@ export const LibraryScreen: React.FC<Props> = ({
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => {
-                  onSaveCurrentSong(newTitle.trim() || 'Untitled Song', selectedAlbumId, selectedColor);
+                  onSaveCurrentSong(
+                    newTitle.trim() || 'Untitled Song',
+                    selectedAlbumId,
+                    selectedColor,
+                    coverImageUri
+                  );
                   setSaveModal(false);
                 }}
                 style={styles.confirmBtn}

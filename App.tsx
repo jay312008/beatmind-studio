@@ -367,7 +367,12 @@ function MainApp() {
     if (result.autoPlay) startPlayback(result.updatedProject);
   };
 
-  const handleSaveCurrentSong = (title: string, albumId: string | null, coverColor: string) => {
+  const handleSaveCurrentSong = (
+    title: string,
+    albumId: string | null,
+    coverColor: string,
+    coverImageUri?: string | null
+  ) => {
     const newSong: SavedSong = {
       id: `song-${Date.now()}`,
       title,
@@ -379,7 +384,8 @@ function MainApp() {
       scale: project.scale,
       coverColor,
       coverAccent: '#D2F865',
-      durationSec: 135,
+      coverImageUri: coverImageUri || null,
+      durationSec: project.durationSeconds || 135,
       vocalUri: project.vocal.uri,
       lyrics: project.vocal.lyrics,
       favorite: false,

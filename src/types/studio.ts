@@ -81,6 +81,7 @@ export interface BeatProject {
   artist: string;
   albumId: string | null;
   coverColor: string;
+  coverImageUri?: string | null;
   genre: Genre;
   bpm: number;
   key: MusicalKey;
@@ -107,6 +108,7 @@ export interface SavedSong {
   scale: MusicalScale;
   coverColor: string;
   coverAccent: string;
+  coverImageUri?: string | null;
   durationSec: number;
   vocalUri: string | null;
   lyrics: string;
