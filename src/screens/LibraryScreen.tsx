@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Album, BeatProject, SavedSong } from '../types/studio';
+import { downloadBeatAsWav } from '../engine/wavExporter';
 
 interface Props {
   songs: SavedSong[];
@@ -290,12 +291,12 @@ export const LibraryScreen: React.FC<Props> = ({
                 <Ionicons name="play-skip-forward" size={24} color="#fff" />
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() =>
-                  Alert.alert(
-                    'Saved to Device',
-                    `"${activeSong.title}" (${activeSong.bpm} BPM) is ready to export as MP3/WAV.`
-                  )
-                }
+                onPress={async () => {
+                  const ok = await downloadBeatAsWav(currentProject, activeSong.title);
+                  if (!ok) {
+                    Alert.alert('Download', `"${activeSong.title}.wav" export is ready on Web/Chrome.`);
+                  }
+                }}
               >
                 <Ionicons name="download-outline" size={22} color="#D2F865" />
               </TouchableOpacity>
@@ -304,7 +305,7 @@ export const LibraryScreen: React.FC<Props> = ({
         )}
       </Modal>
 
-      {/* SAVE SONG MODAL */}
+      {/* SAVE SONG MODAL (with Album Picker + Generate Cover Art) */}
       <Modal visible={saveModal} transparent animationType="fade">
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
@@ -316,20 +317,69 @@ export const LibraryScreen: React.FC<Props> = ({
               placeholderTextColor="#64748B"
               style={styles.modalInput}
             />
-            <Text style={styles.modalLabel}>COVER ART COLOR</Text>
-            <View style={styles.colorRow}>
-              {COVER_COLORS.map((c) => (
-                <TouchableOpacity
-                  key={c}
-                  onPress={() => setSelectedColor(c)}
-                  style={[
-                    styles.colorDot,
-                    { backgroundColor: c },
-                    selectedColor === c && styles.colorDotActive,
-                  ]}
-                />
-              ))}
+
+            {/* Cover Art Preview + Generate Button */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+              <View style={[styles.songArt, { backgroundColor: selectedColor, width: 58, height: 58 }]}>
+                <Ionicons name="disc" size={28} color="#090A0F" />
+              </View>
+              <TouchableOpacity
+                onPress={() => {
+                  const next = COVER_COLORS[Math.floor(Math.random() * COVER_COLORS.length)];
+                  setSelectedColor(next);
+                }}
+                style={{
+                  flex: 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  backgroundColor: '#1E2233',
+                  paddingVertical: 12,
+                  borderRadius: 12,
+                }}
+              >
+                <Ionicons name="sparkles" size={15} color="#D2F865" />
+                <Text style={{ color: '#D2F865', fontWeight: '800', fontSize: 12 }}>
+                  Generate Cover Art
+                </Text>
+              </TouchableOpacity>
             </View>
+
+            {/* Album Picker */}
+            {albums.length > 0 && (
+              <View style={{ marginBottom: 14 }}>
+                <Text style={styles.modalLabel}>ADD TO ALBUM</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                  <TouchableOpacity
+                    onPress={() => setSelectedAlbumId(null)}
+                    style={[
+                      styles.segBtn,
+                      { paddingHorizontal: 12, backgroundColor: selectedAlbumId === null ? '#D2F865' : '#1E2233' },
+                    ]}
+                  >
+                    <Text style={{ color: selectedAlbumId === null ? '#090A0F' : '#CBD5E1', fontSize: 11, fontWeight: '800' }}>
+                      Single (No Album)
+                    </Text>
+                  </TouchableOpacity>
+                  {albums.map((a) => (
+                    <TouchableOpacity
+                      key={a.id}
+                      onPress={() => setSelectedAlbumId(a.id)}
+                      style={[
+                        styles.segBtn,
+                        { paddingHorizontal: 12, backgroundColor: selectedAlbumId === a.id ? '#D2F865' : '#1E2233' },
+                      ]}
+                    >
+                      <Text style={{ color: selectedAlbumId === a.id ? '#090A0F' : '#CBD5E1', fontSize: 11, fontWeight: '800' }}>
+                        {a.title}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+
             <View style={styles.modalBtns}>
               <TouchableOpacity onPress={() => setSaveModal(false)} style={styles.cancelBtn}>
                 <Text style={styles.cancelText}>Cancel</Text>

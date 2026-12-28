@@ -47,6 +47,13 @@ export interface MixFxState {
   eq: number; // 0..100
 }
 
+export interface InstrumentBank {
+  keys: 'rhodes' | 'grand_piano' | 'synth_pad' | 'acoustic_guitar' | 'organ' | 'dark_bell';
+  bass: 'log_drum' | 'sub_808' | 'funk_bass' | 'reese_bass';
+  drums: 'afro_kit' | 'trap_kit' | 'boombap_kit' | 'amapiano_kit';
+  lead: 'marimba' | 'synth_lead' | 'flute' | 'brass_stab';
+}
+
 export interface CustomSongPlan {
   chordProgression: number[]; // 4 scale degrees (0..6)
   chordRhythm: number[]; // 16 steps (0 or 1)
@@ -59,6 +66,7 @@ export interface CustomSongPlan {
   bassSteps: number[]; // 16 steps (0 or 1)
   melodySteps: number[]; // 16 steps (-1 for rest, 0..7 for scale degree)
   melodyOctave: number; // -12, 0, or 12
+  instrumentBank?: InstrumentBank;
 }
 
 export interface SongArrangementSection {

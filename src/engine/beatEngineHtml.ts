@@ -82,50 +82,55 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
     return true;
   }
 
-  function playKick(time, vol) {
+  function playKick(time, vol, kit) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(145, time);
-    osc.frequency.exponentialRampToValueAtTime(42, time + 0.09);
+    osc.type = kit === 'trap_kit' ? 'sine' : kit === 'boombap_kit' ? 'triangle' : 'sine';
+    const startF = kit === 'trap_kit' ? 165 : kit === 'boombap_kit' ? 130 : 145;
+    const endF = kit === 'trap_kit' ? 34 : 44;
+    const decay = kit === 'trap_kit' ? 0.42 : kit === 'boombap_kit' ? 0.22 : 0.28;
+    osc.frequency.setValueAtTime(startF, time);
+    osc.frequency.exponentialRampToValueAtTime(endF, time + 0.08);
     gain.gain.setValueAtTime(0.95 * vol, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.28);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + decay);
     osc.connect(gain); gain.connect(ctx.destination);
-    osc.start(time); osc.stop(time + 0.3);
+    osc.start(time); osc.stop(time + decay + 0.02);
   }
 
-  function playRim(time, vol) {
+  function playRim(time, vol, kit) {
+    const isSnare = kit === 'trap_kit' || kit === 'boombap_kit';
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(760, time);
-    osc.frequency.exponentialRampToValueAtTime(320, time + 0.035);
-    gain.gain.setValueAtTime(0.55 * vol, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.06);
+    osc.type = isSnare ? 'sine' : 'triangle';
+    osc.frequency.setValueAtTime(isSnare ? 220 : 760, time);
+    osc.frequency.exponentialRampToValueAtTime(isSnare ? 120 : 320, time + 0.05);
+    gain.gain.setValueAtTime((isSnare ? 0.65 : 0.55) * vol, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + (isSnare ? 0.14 : 0.06));
     osc.connect(gain); gain.connect(ctx.destination);
-    osc.start(time); osc.stop(time + 0.07);
+    osc.start(time); osc.stop(time + 0.16);
 
     const src = ctx.createBufferSource();
     src.buffer = noiseBuf;
     const f = ctx.createBiquadFilter();
-    f.type = 'bandpass'; f.frequency.value = 1800;
+    f.type = isSnare ? 'highpass' : 'bandpass';
+    f.frequency.value = isSnare ? 1200 : 1800;
     const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.32 * vol, time);
-    ng.gain.exponentialRampToValueAtTime(0.001, time + 0.07);
+    ng.gain.setValueAtTime((isSnare ? 0.55 : 0.32) * vol, time);
+    ng.gain.exponentialRampToValueAtTime(0.001, time + (isSnare ? 0.18 : 0.07));
     src.connect(f); f.connect(ng); ng.connect(ctx.destination);
-    src.start(time); src.stop(time + 0.08);
+    src.start(time); src.stop(time + 0.2);
   }
 
-  function playHat(time, vol) {
+  function playHat(time, vol, kit) {
     const src = ctx.createBufferSource();
     src.buffer = noiseBuf;
     const f = ctx.createBiquadFilter();
-    f.type = 'highpass'; f.frequency.value = 7500;
+    f.type = 'highpass'; f.frequency.value = kit === 'trap_kit' ? 9200 : 7500;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.22 * vol, time);
-    g.gain.exponentialRampToValueAtTime(0.001, time + 0.045);
+    g.gain.setValueAtTime((kit === 'trap_kit' ? 0.28 : 0.22) * vol, time);
+    g.gain.exponentialRampToValueAtTime(0.001, time + (kit === 'trap_kit' ? 0.032 : 0.045));
     src.connect(f); f.connect(g); g.connect(ctx.destination);
-    src.start(time); src.stop(time + 0.05);
+    src.start(time); src.stop(time + 0.055);
   }
 
   function playShaker(time, vol, accent) {
@@ -153,48 +158,69 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
     osc.start(time); osc.stop(time + 0.3);
   }
 
-  function playChord(time, midiNotes, dur, vol) {
+  function playChord(time, midiNotes, dur, vol, keysType) {
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(1750, time);
-    filter.frequency.exponentialRampToValueAtTime(650, time + dur);
+    const startCut = keysType === 'synth_pad' ? 1100 : keysType === 'dark_bell' ? 3200 : keysType === 'acoustic_guitar' ? 2800 : 1850;
+    const endCut = keysType === 'synth_pad' ? 750 : 620;
+    filter.frequency.setValueAtTime(startCut, time);
+    filter.frequency.exponentialRampToValueAtTime(endCut, time + dur);
     filter.connect(ctx.destination);
+
+    const wave =
+      keysType === 'synth_pad' ? 'sawtooth' :
+      keysType === 'organ' ? 'square' :
+      keysType === 'dark_bell' ? 'sine' :
+      keysType === 'acoustic_guitar' ? 'sawtooth' : 'triangle';
+    const attack = keysType === 'synth_pad' ? 0.18 : 0.015;
+    const amp = keysType === 'synth_pad' || keysType === 'organ' ? 0.08 : 0.14;
 
     midiNotes.forEach(n => {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
-      osc.type = 'triangle';
+      osc.type = wave;
       osc.frequency.value = midiToFreq(n);
       g.gain.setValueAtTime(0.001, time);
-      g.gain.linearRampToValueAtTime(0.14 * vol, time + 0.025);
+      g.gain.linearRampToValueAtTime(amp * vol, time + attack);
       g.gain.exponentialRampToValueAtTime(0.001, time + dur);
       osc.connect(g); g.connect(filter);
       osc.start(time); osc.stop(time + dur + 0.05);
     });
   }
 
-  function playBass(time, midiNote, dur, vol) {
+  function playBass(time, midiNote, dur, vol, bassType) {
     const osc = ctx.createOscillator();
     const f = ctx.createBiquadFilter();
     const g = ctx.createGain();
-    osc.type = 'triangle';
+    osc.type = bassType === 'sub_808' ? 'sine' : bassType === 'reese_bass' ? 'sawtooth' : 'triangle';
+    const freq = midiToFreq(midiNote);
+    osc.frequency.setValueAtTime(bassType === 'sub_808' ? freq * 1.35 : freq, time);
+    if (bassType === 'sub_808') {
+      osc.frequency.exponentialRampToValueAtTime(freq, time + 0.07);
+    }
+    f.type = 'lowpass';
+    f.frequency.value = bassType === 'funk_bass' ? 780 : bassType === 'reese_bass' ? 480 : 280;
+    const d = bassType === 'sub_808' ? Math.max(dur, 0.55) : dur;
+    g.gain.setValueAtTime((bassType === 'sub_808' ? 0.8 : 0.58) * vol, time);
+    g.gain.exponentialRampToValueAtTime(0.001, time + d);
+    osc.connect(f); f.connect(g); g.connect(ctx.destination);
+    osc.start(time); osc.stop(time + d + 0.05);
+  }
+
+  function playPluck(time, midiNote, vol, leadType) {
+    const osc = ctx.createOscillator();
+    const f = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    osc.type = leadType === 'synth_lead' || leadType === 'brass_stab' ? 'sawtooth' : leadType === 'flute' ? 'sine' : 'triangle';
     osc.frequency.value = midiToFreq(midiNote);
-    f.type = 'lowpass'; f.frequency.value = 340;
-    g.gain.setValueAtTime(0.55 * vol, time);
+    f.type = 'lowpass';
+    f.frequency.value = leadType === 'brass_stab' ? 2400 : leadType === 'flute' ? 1600 : 2100;
+    const dur = leadType === 'flute' ? 0.42 : leadType === 'brass_stab' ? 0.32 : 0.22;
+    g.gain.setValueAtTime(0.001, time);
+    g.gain.linearRampToValueAtTime((leadType === 'synth_lead' ? 0.16 : 0.24) * vol, time + (leadType === 'flute' ? 0.06 : 0.01));
     g.gain.exponentialRampToValueAtTime(0.001, time + dur);
     osc.connect(f); f.connect(g); g.connect(ctx.destination);
     osc.start(time); osc.stop(time + dur + 0.05);
-  }
-
-  function playPluck(time, midiNote, vol) {
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = midiToFreq(midiNote);
-    g.gain.setValueAtTime(0.22 * vol, time);
-    g.gain.exponentialRampToValueAtTime(0.001, time + 0.22);
-    osc.connect(g); g.connect(ctx.destination);
-    osc.start(time); osc.stop(time + 0.25);
   }
 
   function getArrangementInfo(absBar) {
@@ -232,6 +258,12 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
     const rootOffset = NOTE_MAP[project.key] || 0;
     const scale = SCALES[project.scale || 'minor'];
     const cp = project.customPlan || null;
+    const bank = (cp && cp.instrumentBank) ? cp.instrumentBank : {
+      keys: genre === 'trap' || genre === 'drill' ? 'dark_bell' : genre === 'rnb' ? 'synth_pad' : 'rhodes',
+      bass: genre === 'trap' || genre === 'drill' ? 'sub_808' : genre === 'makossa' ? 'funk_bass' : 'log_drum',
+      drums: genre === 'trap' || genre === 'drill' ? 'trap_kit' : genre === 'boombap' ? 'boombap_kit' : 'afro_kit',
+      lead: genre === 'trap' ? 'synth_lead' : genre === 'makossa' ? 'brass_stab' : 'marimba'
+    };
     const progList = PROGRESSIONS[genre] || PROGRESSIONS.afrobeats;
     const prog = (cp && Array.isArray(cp.chordProgression) && cp.chordProgression.length >= 4)
       ? cp.chordProgression
@@ -254,7 +286,7 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
         const third = baseMidi + scale[(deg + 2) % 7] + ((deg + 2) >= 7 ? 12 : 0);
         const fifth = baseMidi + scale[(deg + 4) % 7] + ((deg + 4) >= 7 ? 12 : 0);
         const seventh = baseMidi + scale[(deg + 6) % 7] + ((deg + 6) >= 7 ? 12 : 0);
-        playChord(now, [root, third, fifth, seventh], stepDur * 5.5, vol);
+        playChord(now, [root, third, fifth, seventh], stepDur * 5.5, vol, bank.keys);
       }
     }
 
@@ -267,9 +299,9 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
       const rimArr = (cp && Array.isArray(cp.rim) && cp.rim.length === 16) ? cp.rim : d.r;
       const hatArr = (cp && Array.isArray(cp.hat) && cp.hat.length === 16) ? cp.hat : d.h;
       const shakerArr = (cp && Array.isArray(cp.shaker) && cp.shaker.length === 16) ? cp.shaker : d.s;
-      if (kickArr[stepInBar]) playKick(now, vol);
-      if (rimArr[stepInBar]) playRim(now, vol);
-      if (hatArr[stepInBar]) playHat(now, vol);
+      if (kickArr[stepInBar]) playKick(now, vol, bank.drums);
+      if (rimArr[stepInBar]) playRim(now, vol, bank.drums);
+      if (hatArr[stepInBar]) playHat(now, vol, bank.drums);
       if (shakerArr[stepInBar]) playShaker(now, vol, stepInBar % 4 === 0);
     }
 
@@ -281,10 +313,10 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
       const d = dList[(project.tracks.bass.variation || 0) % dList.length];
       const logArr = (cp && Array.isArray(cp.log) && cp.log.length === 16) ? cp.log : d.l;
       const bassArr = (cp && Array.isArray(cp.bassSteps) && cp.bassSteps.length === 16) ? cp.bassSteps : null;
-      if (logArr[stepInBar]) {
+      if (bank.bass === 'log_drum' && logArr[stepInBar]) {
         playLogDrum(now, bassRoot + 12, vol);
       } else if (bassArr ? bassArr[stepInBar] : (stepInBar === 0 || stepInBar === 6 || stepInBar === 10)) {
-        playBass(now, bassRoot, stepDur * 3.2, vol);
+        playBass(now, bassRoot, stepDur * 3.2, vol, bank.bass);
       }
     }
 
@@ -296,7 +328,7 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
         const mDeg = cp.melodySteps[stepInBar];
         if (typeof mDeg === 'number' && mDeg >= 0) {
           const midi = 72 + melOct + rootOffset + scale[Math.round(mDeg) % 7];
-          playPluck(now, midi, vol);
+          playPluck(now, midi, vol, bank.lead);
         }
       } else {
         const melodySteps = [0, 3, 6, 10, 14];
@@ -304,7 +336,7 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
         if (idx !== -1) {
           const noteDeg = (deg + idx * 2 + (project.tracks.melody.variation || 0)) % 7;
           const midi = 72 + melOct + rootOffset + scale[noteDeg];
-          playPluck(now, midi, vol);
+          playPluck(now, midi, vol, bank.lead);
         }
       }
     }

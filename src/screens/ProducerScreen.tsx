@@ -14,6 +14,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { BeatProject, ChatMessage, ProducerMode, StepStage } from '../types/studio';
 import { AnimatedEntrance, LiveWaveform, SpringButton } from '../components/Motion';
+import { downloadBeatAsWav } from '../engine/wavExporter';
 
 interface Props {
   messages: ChatMessage[];
@@ -289,13 +290,22 @@ export const ProducerScreen: React.FC<Props> = ({
                     );
                   })()}
 
-                  <TouchableOpacity
-                    onPress={() => onOpenInStudio(item.beatSnapshot!)}
-                    style={styles.studioLink}
-                  >
-                    <Ionicons name="grid-outline" size={13} color="#D2F865" />
-                    <Text style={styles.studioLinkText}>Open in Studio Timeline →</Text>
-                  </TouchableOpacity>
+                  <View style={{ flexDirection: 'row', gap: 10, marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#1A1F30' }}>
+                    <TouchableOpacity
+                      onPress={() => onOpenInStudio(item.beatSnapshot!)}
+                      style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 }}
+                    >
+                      <Ionicons name="grid-outline" size={13} color="#D2F865" />
+                      <Text style={styles.studioLinkText}>Studio</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => downloadBeatAsWav(item.beatSnapshot!, item.snapshotLabel || item.beatSnapshot!.title)}
+                      style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 }}
+                    >
+                      <Ionicons name="download-outline" size={13} color="#00C2FF" />
+                      <Text style={[styles.studioLinkText, { color: '#00C2FF' }]}>Download WAV</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               )}
 

@@ -293,6 +293,12 @@ Respond ONLY in valid JSON with this exact shape:
   "snapshotLabel": "Unique descriptive title of this beat",
   "badges": ["Custom Composed", "Key", "BPM"],
   "customPlan": {
+    "instrumentBank": {
+      "keys": "rhodes|grand_piano|synth_pad|acoustic_guitar|organ|dark_bell",
+      "bass": "log_drum|sub_808|funk_bass|reese_bass",
+      "drums": "afro_kit|trap_kit|boombap_kit|amapiano_kit",
+      "lead": "marimba|synth_lead|flute|brass_stab"
+    },
     "chordProgression": [0, 5, 3, 4],
     "chordRhythm": [1,0,0,0, 0,0,1,0, 0,0,0,0, 0,0,0,0],
     "chordOctave": 0,
@@ -310,8 +316,8 @@ Respond ONLY in valid JSON with this exact shape:
 CRITICAL RULES:
 1. NEVER generate a beat when the artist just says "hi", "hello", "hey", or chats casually. Set "action": "chat" and omit "customPlan".
 2. If the artist gives a VAGUE request (e.g. "make me a sad beat" with no style/tempo/pitch details), set "action": "chat" and ask 2-3 short producer follow-up questions (e.g. style/groove options, high vs low melody pitch, slow vs mid tempo).
-3. If the artist gives SPECIFIC instructions (e.g. "sad low-pitch piano at 90 BPM", "smooth Afrobeats drums", "make it faster") OR answers your follow-up questions OR says "build it / go ahead": set "action" to "set_layer" (for 1 instrument in step-by-step), "combine_all" (to join saved layers), or "quick_beat" (for a full beat).
-4. ALWAYS compose a BRAND-NEW, ORIGINAL "customPlan" from scratch (vary key, BPM, chordProgression, chordRhythm, drums, bassSteps, melodySteps, and octaves -12/0/+12). NEVER repeat the same beat twice unless explicitly asked!
+3. If the artist gives SPECIFIC instructions OR answers your follow-up questions OR says "build it / go ahead": set "action" to "set_layer", "combine_all", or "quick_beat".
+4. ALWAYS switch "instrumentBank" to match the genre (e.g. Hip-Hop/Trap -> trap_kit + sub_808 + dark_bell + synth_lead; Boom Bap -> boombap_kit + reese_bass + grand_piano + flute; Makossa -> afro_kit + funk_bass + acoustic_guitar + brass_stab; R&B -> boombap_kit + reese_bass + synth_pad + flute; Afrobeats -> afro_kit + log_drum + rhodes + marimba) AND compose brand-new notes/rhythms from scratch!
 5. Never modify locked tracks.`;
 
     const recentHistory = history.slice(-8);

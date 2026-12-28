@@ -64,8 +64,40 @@ const INITIAL_SONGS: SavedSong[] = [];
 function MainApp() {
   const [activeTab, setActiveTab] = useState<TabId>('studio');
   const [project, setProject] = useState<BeatProject>(INITIAL_PROJECT);
-  const [songs, setSongs] = useState<SavedSong[]>(INITIAL_SONGS);
-  const [albums, setAlbums] = useState<Album[]>(INITIAL_ALBUMS);
+  const [songs, setSongs] = useState<SavedSong[]>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('kickwise_songs');
+        if (raw) return JSON.parse(raw);
+      } catch {}
+    }
+    return INITIAL_SONGS;
+  });
+  const [albums, setAlbums] = useState<Album[]>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('kickwise_albums');
+        if (raw) return JSON.parse(raw);
+      } catch {}
+    }
+    return INITIAL_ALBUMS;
+  });
+
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('kickwise_songs', JSON.stringify(songs));
+      } catch {}
+    }
+  }, [songs]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('kickwise_albums', JSON.stringify(albums));
+      } catch {}
+    }
+  }, [albums]);
   const [mode, setMode] = useState<ProducerMode>('step-by-step');
   const [currentStage, setCurrentStage] = useState<StepStage | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
