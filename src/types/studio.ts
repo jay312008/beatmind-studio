@@ -113,6 +113,8 @@ export interface SavedSong {
   vocalUri: string | null;
   lyrics: string;
   favorite: boolean;
+  customPlan?: CustomSongPlan;
+  arrangement?: SongArrangementSection[];
   createdAt: number;
 }
 

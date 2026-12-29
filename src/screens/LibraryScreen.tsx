@@ -21,6 +21,9 @@ interface Props {
   albums: Album[];
   currentProject: BeatProject;
   isPlaying: boolean;
+  elapsedSec: number;
+  totalSec: number;
+  onSeekBar: (bar: number) => void;
   onPlaySong: (song: SavedSong) => void;
   onTogglePlay: () => void;
   onSaveCurrentSong: (
@@ -30,26 +33,39 @@ interface Props {
     coverImageUri?: string | null
   ) => void;
   onCreateAlbum: (title: string, coverColor: string) => void;
+  onAssignSongToAlbum: (songId: string, albumId: string | null) => void;
   onToggleFavorite: (songId: string) => void;
 }
 
 const COVER_COLORS = ['#9D4EDD', '#FF4D6D', '#00C2FF', '#10B981', '#F59E0B', '#D2F865'];
+
+function fmtTime(sec: number) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
 
 export const LibraryScreen: React.FC<Props> = ({
   songs,
   albums,
   currentProject,
   isPlaying,
+  elapsedSec,
+  totalSec,
+  onSeekBar,
   onPlaySong,
   onTogglePlay,
   onSaveCurrentSong,
   onCreateAlbum,
+  onAssignSongToAlbum,
   onToggleFavorite,
 }) => {
   const [tab, setTab] = useState<'songs' | 'albums'>('songs');
+  const [activeAlbumFilter, setActiveAlbumFilter] = useState<string | null>(null);
+  const [assignSongId, setAssignSongId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [playerIndex, setPlayerIndex] = useState<number | null>(null);
   const [shuffle, setShuffle] = useState(false);
+  const [barWidth, setBarWidth] = useState(280);
 
   // Save Song / Create Album modals
   const [saveModal, setSaveModal] = useState(false);
@@ -92,13 +108,19 @@ export const LibraryScreen: React.FC<Props> = ({
     }
   };
 
-  const filteredSongs = songs.filter(
-    (s) =>
+  const filteredSongs = songs.filter((s) => {
+    const matchesSearch =
       s.title.toLowerCase().includes(search.toLowerCase()) ||
-      s.genre.toLowerCase().includes(search.toLowerCase())
-  );
+      s.genre.toLowerCase().includes(search.toLowerCase());
+    const matchesAlbum = activeAlbumFilter ? s.albumId === activeAlbumFilter : true;
+    return matchesSearch && matchesAlbum;
+  });
 
   const activeSong = playerIndex !== null ? songs[playerIndex] : null;
+  const totalBars =
+    (activeSong?.arrangement || currentProject.arrangement)?.reduce((sum, a) => sum + a.bars, 0) || 48;
+  const effectiveTotal = totalSec > 0 ? totalSec : activeSong?.durationSec || 150;
+  const pct = Math.min(100, Math.max(0, (elapsedSec / Math.max(1, effectiveTotal)) * 100));
 
   const openPlayer = (song: SavedSong) => {
     const idx = songs.findIndex((s) => s.id === song.id);
@@ -141,10 +163,13 @@ export const LibraryScreen: React.FC<Props> = ({
           </TouchableOpacity>
         </View>
 
-        {/* Songs / Albums Segmented Pill (Reference Image 1 inspired) */}
+        {/* Songs / Albums Segmented Pill */}
         <View style={styles.segRow}>
           <TouchableOpacity
-            onPress={() => setTab('songs')}
+            onPress={() => {
+              setActiveAlbumFilter(null);
+              setTab('songs');
+            }}
             style={[styles.segBtn, tab === 'songs' && styles.segBtnActive]}
           >
             <Ionicons
@@ -171,9 +196,36 @@ export const LibraryScreen: React.FC<Props> = ({
           </TouchableOpacity>
         </View>
 
+        {activeAlbumFilter && tab === 'songs' && (
+          <TouchableOpacity
+            onPress={() => setActiveAlbumFilter(null)}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              marginBottom: 10,
+              backgroundColor: '#1E2233',
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              borderRadius: 12,
+              alignSelf: 'flex-start',
+            }}
+          >
+            <Ionicons name="arrow-back" size={14} color="#D2F865" />
+            <Text style={{ color: '#F8FAFC', fontSize: 12, fontWeight: '800' }}>
+              All Songs • Viewing: {albums.find((a) => a.id === activeAlbumFilter)?.title || 'Album'}
+            </Text>
+          </TouchableOpacity>
+        )}
+
         {/* MY SONGS LIST */}
         {tab === 'songs' && (
           <View style={{ gap: 10 }}>
+            {filteredSongs.length === 0 && (
+              <Text style={{ color: '#64748B', textAlign: 'center', marginTop: 24, fontSize: 13 }}>
+                No songs here yet. Create a beat in AI or Create (+) and it will appear here!
+              </Text>
+            )}
             {filteredSongs.map((song) => (
               <TouchableOpacity
                 key={song.id}
@@ -194,6 +246,12 @@ export const LibraryScreen: React.FC<Props> = ({
                   </Text>
                 </View>
                 <TouchableOpacity
+                  onPress={() => setAssignSongId(song.id)}
+                  style={styles.iconAction}
+                >
+                  <Ionicons name="folder-open-outline" size={18} color="#94A3B8" />
+                </TouchableOpacity>
+                <TouchableOpacity
                   onPress={() => onToggleFavorite(song.id)}
                   style={styles.iconAction}
                 >
@@ -211,7 +269,7 @@ export const LibraryScreen: React.FC<Props> = ({
           </View>
         )}
 
-        {/* ALBUMS GRID (Frosted Vinyl Folder Cards — Reference Image 1 inspired) */}
+        {/* ALBUMS GRID */}
         {tab === 'albums' && (
           <View>
             <View style={styles.albumGrid}>
@@ -220,7 +278,10 @@ export const LibraryScreen: React.FC<Props> = ({
                 return (
                   <TouchableOpacity
                     key={alb.id}
-                    onPress={() => setTab('songs')}
+                    onPress={() => {
+                      setActiveAlbumFilter(alb.id);
+                      setTab('songs');
+                    }}
                     style={styles.albumCard}
                   >
                     <View style={styles.vinylPeek}>
@@ -258,7 +319,7 @@ export const LibraryScreen: React.FC<Props> = ({
         )}
       </ScrollView>
 
-      {/* FULL NOW-PLAYING MUSIC PLAYER MODAL (Reference Image 2 inspired) */}
+      {/* FULL NOW-PLAYING MUSIC PLAYER MODAL */}
       <Modal visible={activeSong !== null} animationType="slide" presentationStyle="fullScreen">
         {activeSong && (
           <View style={styles.playerContainer}>
@@ -271,14 +332,10 @@ export const LibraryScreen: React.FC<Props> = ({
               </TouchableOpacity>
               <Text style={styles.playerHeaderTitle}>Now Playing</Text>
               <TouchableOpacity
-                onPress={() => onToggleFavorite(activeSong.id)}
+                onPress={() => setAssignSongId(activeSong.id)}
                 style={styles.playerRoundBtn}
               >
-                <Ionicons
-                  name={activeSong.favorite ? 'heart' : 'heart-outline'}
-                  size={20}
-                  color={activeSong.favorite ? '#FF4D6D' : '#fff'}
-                />
+                <Ionicons name="folder-open-outline" size={19} color="#D2F865" />
               </TouchableOpacity>
             </View>
 
@@ -306,18 +363,41 @@ export const LibraryScreen: React.FC<Props> = ({
               </Text>
             </View>
 
-            {/* Progress Scrubber */}
+            {/* Live Seekable / Tappable Progress Scrubber */}
             <View style={styles.progressWrap}>
-              <View style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: isPlaying ? '48%' : '18%' }]} />
-              </View>
+              <TouchableOpacity
+                activeOpacity={0.9}
+                onLayout={(e) => setBarWidth(Math.max(120, e.nativeEvent.layout.width))}
+                onPress={(e) => {
+                  const x = e.nativeEvent.locationX;
+                  const ratio = Math.max(0, Math.min(1, x / barWidth));
+                  onSeekBar(Math.floor(ratio * totalBars));
+                }}
+                style={{ paddingVertical: 10 }}
+              >
+                <View style={styles.progressTrack}>
+                  <View style={[styles.progressFill, { width: `${pct}%` }]} />
+                  <View
+                    style={{
+                      position: 'absolute',
+                      left: `${pct}%`,
+                      top: -5,
+                      marginLeft: -7,
+                      width: 14,
+                      height: 14,
+                      borderRadius: 7,
+                      backgroundColor: '#D2F865',
+                    }}
+                  />
+                </View>
+              </TouchableOpacity>
               <View style={styles.timeRow}>
-                <Text style={styles.timeText}>{isPlaying ? '0:54' : '0:18'}</Text>
-                <Text style={styles.timeText}>2:15</Text>
+                <Text style={styles.timeText}>{fmtTime(elapsedSec)}</Text>
+                <Text style={styles.timeText}>{fmtTime(effectiveTotal)}</Text>
               </View>
             </View>
 
-            {/* Full Player Controls: Shuffle, Back, Play/Pause, Next, Save */}
+            {/* Full Player Controls: Shuffle, Back, Play/Pause, Next, Download */}
             <View style={styles.controlsRow}>
               <TouchableOpacity onPress={() => setShuffle(!shuffle)}>
                 <Ionicons
@@ -356,6 +436,55 @@ export const LibraryScreen: React.FC<Props> = ({
             </View>
           </View>
         )}
+      </Modal>
+
+      {/* ADD SONG TO ALBUM MODAL */}
+      <Modal visible={assignSongId !== null} transparent animationType="fade">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Add Song to Album</Text>
+            {albums.length === 0 ? (
+              <Text style={{ color: '#94A3B8', fontSize: 13, marginBottom: 14 }}>
+                No albums yet. Tap "New Album" in the Albums tab first!
+              </Text>
+            ) : (
+              <View style={{ gap: 8, marginBottom: 14 }}>
+                {albums.map((alb) => (
+                  <TouchableOpacity
+                    key={alb.id}
+                    onPress={() => {
+                      if (assignSongId) onAssignSongToAlbum(assignSongId, alb.id);
+                      setAssignSongId(null);
+                    }}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 10,
+                      backgroundColor: '#1E2233',
+                      padding: 12,
+                      borderRadius: 12,
+                    }}
+                  >
+                    <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: alb.coverColor }} />
+                    <Text style={{ color: '#F8FAFC', fontWeight: '700', flex: 1 }}>{alb.title}</Text>
+                    <Ionicons name="add-circle" size={18} color="#D2F865" />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+            <TouchableOpacity
+              onPress={() => setAssignSongId(null)}
+              style={{
+                backgroundColor: '#1E2233',
+                paddingVertical: 11,
+                borderRadius: 12,
+                alignItems: 'center',
+              }}
+            >
+              <Text style={{ color: '#CBD5E1', fontWeight: '700' }}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
 
       {/* SAVE SONG MODAL (with Song Name + Upload Cover Image + Album Picker) */}

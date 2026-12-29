@@ -506,7 +506,8 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
         : (stepInBar === 0 || (genre === 'afrobeats' && stepInBar === 6) || (genre === 'amapiano' && stepInBar === 10));
       if (shouldHit) {
         stepEnergy += 0.25 * vol;
-        const oct = (cp && typeof cp.chordOctave === 'number') ? cp.chordOctave : 0;
+        const rawOct = (cp && typeof cp.chordOctave === 'number') ? cp.chordOctave : 0;
+        const oct = Math.abs(rawOct) <= 2 ? rawOct * 12 : rawOct;
         const baseMidi = 60 + oct + rootOffset;
         const root = baseMidi + scale[deg % 7];
         const third = baseMidi + scale[(deg + 2) % 7] + ((deg + 2) >= 7 ? 12 : 0);
@@ -551,7 +552,8 @@ export const BEAT_ENGINE_HTML = `<!DOCTYPE html>
     // 4. Melody / Pluck
     if (isTrackAudible('melody') && allow('melody')) {
       const vol = project.tracks.melody.volume;
-      const melOct = (cp && typeof cp.melodyOctave === 'number') ? cp.melodyOctave : 0;
+      const rawMelOct = (cp && typeof cp.melodyOctave === 'number') ? cp.melodyOctave : 0;
+      const melOct = Math.abs(rawMelOct) <= 2 ? rawMelOct * 12 : rawMelOct;
       if (cp && Array.isArray(cp.melodySteps) && cp.melodySteps.length === 16) {
         const mDeg = cp.melodySteps[stepInBar];
         if (typeof mDeg === 'number' && mDeg >= 0) {

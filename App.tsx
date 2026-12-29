@@ -523,6 +523,8 @@ function MainApp() {
       vocalUri: project.vocal.uri,
       lyrics: project.vocal.lyrics,
       favorite: false,
+      customPlan: project.customPlan,
+      arrangement: project.arrangement,
       createdAt: Date.now(),
     };
     setSongs((prev) => [newSong, ...prev]);
@@ -537,6 +539,9 @@ function MainApp() {
       key: song.key,
       scale: song.scale,
       coverColor: song.coverColor,
+      customPlan: song.customPlan,
+      arrangement: song.arrangement || project.arrangement,
+      durationSeconds: song.durationSec,
       vocal: { ...project.vocal, uri: song.vocalUri, lyrics: song.lyrics },
       tracks: {
         chords: { ...project.tracks.chords, enabled: true, muted: false },
@@ -745,6 +750,9 @@ function MainApp() {
               albums={albums}
               currentProject={project}
               isPlaying={isPlaying}
+              elapsedSec={elapsedSec}
+              totalSec={totalSec}
+              onSeekBar={(bar) => beatEngineRef.current?.seekToBar(bar)}
               onPlaySong={handlePlaySavedSong}
               onTogglePlay={togglePlay}
               onSaveCurrentSong={handleSaveCurrentSong}
@@ -753,6 +761,11 @@ function MainApp() {
                   { id: `alb-${Date.now()}`, title, coverColor, coverAccent: '#D2F865', createdAt: Date.now() },
                   ...prev,
                 ])
+              }
+              onAssignSongToAlbum={(songId, albumId) =>
+                setSongs((prev) =>
+                  prev.map((s) => (s.id === songId ? { ...s, albumId } : s))
+                )
               }
               onToggleFavorite={(id) =>
                 setSongs((prev) =>
